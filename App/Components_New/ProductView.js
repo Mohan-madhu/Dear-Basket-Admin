@@ -75,9 +75,12 @@ const ProductView = ({ product, variants, selectedvariantid }) => {
     const [imageType, setImageType] = useState('Main');
     const scrollRef = useRef();
     const autoScrollRef = useRef();
+    const mainScrollRef = useRef(null);
+    const variantToastTimer = useRef(null);
 
 
     const [showCard, setShowCard] = useState(false);
+    const [variantToast, setVariantToast] = useState(null);
 
     const log = createLogger("ProductView");
     const nav = useNavigation();
@@ -140,6 +143,29 @@ const ProductView = ({ product, variants, selectedvariantid }) => {
             x: index * thumbnailWidth,
             animated: true
         });
+    };
+
+    useEffect(() => () => {
+        if (variantToastTimer.current) {
+            clearTimeout(variantToastTimer.current);
+        }
+    }, []);
+
+    const handleVariantSelect = (variant) => {
+        if (!variant) return;
+
+        setSelectedVariant(variant);
+        setSelectedImageIndex(0);
+        mainScrollRef.current?.scrollTo({ y: 0, animated: true });
+
+        setVariantToast(`Viewing ${variant.variantname || "selected variant"}`);
+        if (variantToastTimer.current) {
+            clearTimeout(variantToastTimer.current);
+        }
+        variantToastTimer.current = setTimeout(() => {
+            setVariantToast(null);
+            variantToastTimer.current = null;
+        }, 1800);
     };
     const pickImage = async () => {
         try {
@@ -522,7 +548,7 @@ const ProductView = ({ product, variants, selectedvariantid }) => {
     return (
         <>
 
-            <ScrollView className="bg-gray-50 flex-1 ">
+            <ScrollView ref={mainScrollRef} className="bg-gray-50 flex-1 ">
 
 
                 {variantsLength > 0 && (
@@ -700,12 +726,12 @@ const ProductView = ({ product, variants, selectedvariantid }) => {
 
                             <View className="flex-row items-center mb-3">
                                 <Text className="text-xl font-bold text-gray-900 mr-2">
-                                    ${selectedVariant?.sellingprice.toFixed(2)}
+                                    Rs. {Number(selectedVariant?.sellingprice || 0).toFixed(2)}
                                 </Text>
                                 {selectedVariant?.discountpercentage > 0 && (
                                     <>
                                         <Text className="text-sm text-gray-500 line-through mr-2">
-                                            ${selectedVariant?.baseprice.toFixed(2)}
+                                            Rs. {Number(selectedVariant?.baseprice || 0).toFixed(2)}
                                         </Text>
                                         <Text className="text-sm text-green-600">
                                             {selectedVariant?.discountpercentage}% OFF
@@ -720,20 +746,24 @@ const ProductView = ({ product, variants, selectedvariantid }) => {
                                 <Text className="text-lg font-bold text-gray-800 mb-3">About this item</Text>
                                 <View className="flex-row justify-between mb-2">
                                     <Text className="text-gray-600">Price:</Text>
-                                    <Text className="font-bold">${selectedVariant?.sellingprice.toFixed(2)}</Text>
+                                     <Text className="font-bold">Rs. {Number(selectedVariant?.sellingprice || 0).toFixed(2)}</Text>
                                 </View>
-                                <View className="flex-row justify-between mb-2">
-                                    <Text className="text-gray-600">SKU:</Text>
-                                    <Text>{selectedVariant?.sku}</Text>
-                                </View>
-                                <View className="flex-row justify-between mb-2">
-                                    <Text className="text-gray-600">Weight:</Text>
-                                    <Text>{formatProductWeight(selectedVariant?.weight)}</Text>
-                                </View>
-                                <View className="flex-row justify-between mb-2">
-                                    <Text className="text-gray-600">Dimensions:</Text>
-                                    <Text>{selectedVariant?.dimensions}</Text>
-                                </View>
+                                {ROLE === 'ADMIN' && (
+                                  <View className="flex-row justify-between mb-2">
+                                        <Text className="text-gray-600">SKU:</Text>
+                                        <Text>{selectedVariant?.sku}</Text>
+                                  </View>
+                                )}
+                                {ROLE === 'ADMIN' && <View className="flex-row justify-between mb-2">
+                                     <Text className="text-gray-600">Weight:</Text>
+                                     <Text>{formatProductWeight(selectedVariant?.weight)}</Text>
+                                </View>}
+                                {ROLE === 'ADMIN' && (
+                                    <View className="flex-row justify-between mb-2">
+                                        <Text className="text-gray-600">Dimensions:</Text>
+                                        <Text>{selectedVariant?.dimensions}</Text>
+                                    </View>
+                                )}
                                 <View className="flex-row justify-between">
                                     <Text className="text-gray-600">In Stock:</Text>
                                     <Text className={isOutOfStock() ? 'text-red-600' : isLowStock() ? 'text-amber-600' : 'text-green-600'}>
@@ -793,10 +823,10 @@ const ProductView = ({ product, variants, selectedvariantid }) => {
                                 {/* ADD TO CART SECTION - Place this right after the stock info */}
                                 <View className="flex-row items-center justify-between mt-4 mb-4 p-3 bg-gray-50 rounded-lg">
                                     <View className="flex-row items-center">
-                                        <Text className="text-lg font-semibold text-gray-900 mr-3">${selectedVariant?.sellingprice.toFixed(2) * (cartItem?.orderquantity || 0)}</Text>
+                                        <Text className="text-lg font-semibold text-gray-900 mr-3">₹{(Number(selectedVariant?.sellingprice || 0) * (cartItem?.orderquantity || 0)).toFixed(2)}</Text>
                                         {selectedVariant?.discountpercentage > 0 && (
                                             <Text className="text-sm text-gray-500 line-through">
-                                                ${selectedVariant?.baseprice.toFixed(2) * (cartItem?.orderquantity || 0)}
+                                                ₹{(Number(selectedVariant?.baseprice || 0) * (cartItem?.orderquantity || 0)).toFixed(2)}
                                             </Text>
                                         )}
                                     </View>
@@ -904,10 +934,7 @@ const ProductView = ({ product, variants, selectedvariantid }) => {
                             <TouchableOpacity
                                 key={variant?.variantid}
                                 className="mr-4"
-                                onPress={() => {
-                                    setSelectedVariant(variant);
-                                    setSelectedImageIndex(0);
-                                }}
+                                onPress={() => handleVariantSelect(variant)}
                             >
                                 <ProductVariantCard
                                     variant={variant}
@@ -1040,6 +1067,19 @@ const ProductView = ({ product, variants, selectedvariantid }) => {
                 />
             </ScrollView>
 
+
+            {variantToast ? (
+                <View
+                    pointerEvents="none"
+                    className="absolute bottom-24 left-0 right-0 items-center z-50"
+                >
+                    <View className="bg-gray-900 px-4 py-2 rounded-full">
+                        <Text className="text-white text-sm font-semibold">
+                            {variantToast}
+                        </Text>
+                    </View>
+                </View>
+            ) : null}
 
             {
                 total === 0 ? null : (

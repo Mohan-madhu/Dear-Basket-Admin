@@ -38,6 +38,12 @@ import ProductCard from "../Components/ProductCard";
 import { API, getUserFacingErrorMessage } from "../../App_Utils/Services/APIService";
 import { useLoading } from "../../App_Utils/Contexts/LoadingContext";
 import Storage from "../../App_Utils/Services/StorageService";
+import {
+  MENU_KIND,
+  getMenuBrandTitle,
+  getMenuKind,
+  isSpecialMenu,
+} from "../../App_Utils/Utils/menuIdentity";
 import { useSelector } from "react-redux";
 import { useNavigation, useRoute } from "@react-navigation/native";
 
@@ -51,18 +57,6 @@ const ADDNEWMENU = {
 };
 
 const normalizeRole = (role) => String(role || "").trim().toUpperCase();
-const SPECIAL_MENU_IDS_WITH_OWN_CART = new Set([
-  "376A5632-41F7-489C-9522-D6293A61D1E0",
-  "7B7A4417-266F-4D2B-88CB-F1BD590BF799",
-]);
-const DAILY_MILK_MENU_ID = "376A5632-41F7-489C-9522-D6293A61D1E0";
-const DEAR_FOODIE_MENU_ID = "7B7A4417-266F-4D2B-88CB-F1BD590BF799";
-
-const getBrandTitle = (selectedMenuId) => {
-  if (selectedMenuId === DAILY_MILK_MENU_ID) return "Dear Milk";
-  if (selectedMenuId === DEAR_FOODIE_MENU_ID) return "Dear Kitchen";
-  return "Dear Basket";
-};
 
 const collectTypeIdsFromMenus = (menus = []) => {
   const typeIds = new Set();
@@ -91,7 +85,7 @@ const collectTypeIdsFromMenus = (menus = []) => {
   };
 
   menus
-    .filter((menu) => menu?.id !== ADDNEWMENU.id && !SPECIAL_MENU_IDS_WITH_OWN_CART.has(menu?.id))
+    .filter((menu) => menu?.id !== ADDNEWMENU.id && !isSpecialMenu(menu))
     .forEach(collect);
 
   return Array.from(typeIds);
@@ -121,7 +115,7 @@ const collectCategoryIdsFromMenus = (menus = []) => {
   };
 
   menus
-    .filter((menu) => menu?.id !== ADDNEWMENU.id && !SPECIAL_MENU_IDS_WITH_OWN_CART.has(menu?.id))
+    .filter((menu) => menu?.id !== ADDNEWMENU.id && !isSpecialMenu(menu))
     .forEach(collect);
 
   return Array.from(categoryIds);
@@ -211,6 +205,11 @@ export default function HomeScreen() {
   const [prevColors, setPrevColors] = useState(["#ffffff", "#000000"]);
   const [nextColors, setNextColors] = useState(["#ffffff", "#000000"]);
 
+  const selectedMenu = useMemo(
+    () => menus.find((menu) => menu.id === selected) || null,
+    [menus, selected]
+  );
+
   const [showAddPopup, setShowAddPopup] = useState(false);
   const [editingId, setEditingId] = useState(null);
 
@@ -278,8 +277,11 @@ export default function HomeScreen() {
   }, []);
 
   useEffect(() => {
-    navigation.setParams?.({ activeMenuId: selected || null });
-  }, [navigation, selected]);
+    navigation.setParams?.({
+      activeMenuId: selected || null,
+      activeMenuKey: getMenuKind(selectedMenu),
+    });
+  }, [navigation, selected, selectedMenu]);
 
   async function fetchData() {
     try {
@@ -303,7 +305,7 @@ export default function HomeScreen() {
       if (ordered.length > 0) {
         const targetMenu =
           dailyMilkRefreshKey
-            ? ordered.find((item) => item.id === DAILY_MILK_MENU_ID) || ordered[0]
+            ? ordered.find((item) => getMenuKind(item) === MENU_KIND.DAILY_MILK) || ordered[0]
             : ordered[0];
         setSelected(targetMenu.id);
         setPrevColors(targetMenu.colors);
@@ -652,8 +654,7 @@ export default function HomeScreen() {
   // ─────────────────────────────────────────────────────────────────────────
   const renderMenuScreen = () => {
     try {
-      const selectedMenu = menus.find((c) => c.id === selected);
-     // console.log("Selected Menu:", selectedMenu);
+      // console.log("Selected Menu:", selectedMenu);
       if (!selectedMenu) return null;
 
       return <MenuViewScreen MENU={selectedMenu} dailyMilkRefreshKey={dailyMilkRefreshKey} />;
@@ -738,7 +739,7 @@ export default function HomeScreen() {
       <View style={styles.header}>
         <View style={styles.titleReveal}>
           <Animated.Text style={[styles.title, { color: activeColor }, titleStyle]}>
-            {getBrandTitle(selected)}
+            {getMenuBrandTitle(selectedMenu)}
           </Animated.Text>
           <AnimatedGradient
             pointerEvents="none"
@@ -1068,7 +1069,7 @@ export default function HomeScreen() {
         </View>
       )}
 
-      {total === 0 || SPECIAL_MENU_IDS_WITH_OWN_CART.has(selected) ? null : (
+      {total === 0 || isSpecialMenu(selectedMenu) ? null : (
         <Pressable
           className="bg-[#00A877] w-[90%] p-3 mx-auto mb-1 absolute left-5 bottom-1 rounded-lg"
         >

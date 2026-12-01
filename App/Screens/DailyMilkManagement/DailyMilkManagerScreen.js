@@ -20,6 +20,7 @@ import DailyMilkRegistrationForm from "./DailyMilkRegistrationForm";
 import CenterState from "./components/CenterState";
 import useDailyMilkManager from "./hooks/useDailyMilkManager";
 import { getBookingPhase, hasValidBookingDates } from "./dailyMilkUtils";
+import DailyMilkCancellationActions from "./DailyMilkCancellationActions";
 
 export default function DailyMilkManagerScreen({ refreshKey }) {
   const { setLoading } = useLoading();
@@ -51,6 +52,16 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
     setLoading(true, "Refreshing Daily Milk...");
     try {
       setModeOverride(null);
+      await refreshAll({ silent: true });
+    } finally {
+      setLoading(false);
+    }
+  }, [refreshAll, setLoading]);
+
+  const handleRegistered = useCallback(async () => {
+    setModeOverride(null);
+    setLoading(true, "Refreshing Daily Milk...");
+    try {
       await refreshAll({ silent: true });
     } finally {
       setLoading(false);
@@ -102,10 +113,55 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
 
   if (!registration) {
     return (
-          <DailyMilkRegistrationForm
+      <DailyMilkRegistrationForm
         userData={userData}
-        onRegistered={() => refreshAll()}
+        onRegistered={handleRegistered}
       />
+    );
+  }
+
+  if (registrationStatus === 3) {
+    if (modeOverride === "re-register") {
+      return (
+        <DailyMilkRegistrationForm
+          userData={{
+            ...registration,
+            ...userData,
+            name: registration.name,
+            dob: registration.dob,
+            address: registration.address,
+            mobile: registration.mobile,
+            latitude: registration.latitude,
+            longitude: registration.longitude,
+            familymembers: registration.familymembers,
+          }}
+          onRegistered={handleRegistered}
+        />
+      );
+    }
+    return (
+      <ScrollView
+        className="flex-1 bg-slate-950"
+        contentContainerStyle={{ paddingTop: 32, paddingBottom: 40 }}
+      >
+        <View className="px-4 mb-3">
+          <Text className="text-white text-2xl font-black">Registration cancelled</Text>
+          <Text className="text-slate-400 text-sm mt-1">
+            Your ₹199 security deposit refund is tracked here. You can register again with a fresh deposit.
+          </Text>
+        </View>
+        <DailyMilkCancellationActions
+          registration={registration}
+          userData={userData}
+          onChanged={() => refreshAll({ silent: true })}
+        />
+        <TouchableOpacity
+          onPress={() => setModeOverride("re-register")}
+          className="mx-4 rounded-2xl bg-cyan-500 px-4 py-4 items-center"
+        >
+          <Text className="text-slate-950 font-black">Register for Daily Milk Again</Text>
+        </TouchableOpacity>
+      </ScrollView>
     );
   }
 
@@ -200,13 +256,14 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
           key={statusKey}
           BookingData={phaseInfo.activeBookings}
         />
+        <DailyMilkCancellationActions registration={registration} userData={userData} onChanged={() => refreshAll({ silent: true })} />
       </View>
     );
   }
 
   if (phaseInfo.phase === "future") {
     return (
-      <DailyMilkActionHub
+        <DailyMilkActionHub
         registration={registration}
         phase={phaseInfo.phase}
         latestBooking={phaseInfo.latestBooking}
@@ -216,7 +273,8 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
         onBook={() => setModeOverride("new_booking")}
         onRenew={() => setModeOverride("renewal")}
         onDemo={askDemo}
-        onRefresh={() => refreshAll({ silent: true })}
+          onRefresh={() => refreshAll({ silent: true })}
+          cancellationActions={<DailyMilkCancellationActions registration={registration} userData={userData} onChanged={() => refreshAll({ silent: true })} />}
       />
     );
   }
@@ -233,6 +291,7 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
       onRenew={() => setModeOverride("renewal")}
       onDemo={askDemo}
       onRefresh={() => refreshAll({ silent: true })}
+      cancellationActions={<DailyMilkCancellationActions registration={registration} userData={userData} onChanged={() => refreshAll({ silent: true })} />}
     />
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useCallback } from "react";
 import {
     View,
     Text,
@@ -12,7 +12,7 @@ import {
     StyleSheet,
     RefreshControl,
 } from "react-native";
-import { useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { API } from "../../App_Utils/Services/APIService";
 import Toaster from "../../App_Utils/Services/ToastService";
 import { MaterialIcons, AntDesign, Feather } from '@expo/vector-icons';
@@ -20,6 +20,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { format } from 'date-fns';
 
 const { width, height } = Dimensions.get("window");
+
+const parseCalendarDate = (value) => {
+    const datePart = String(value || '').slice(0, 10);
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
+    return match
+        ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+        : new Date(value);
+};
 
 const ViewOffersPage = () => {
     const [offers, setOffers] = useState([]);
@@ -29,9 +37,10 @@ const ViewOffersPage = () => {
     const [selectedOffer, setSelectedOffer] = useState(null);
     const navigation = useNavigation();
 
-    const fetchOffers = async () => {
+    const fetchOffers = useCallback(async (forceFresh = false) => {
         try {
-            const res = await API.GET("Offers");
+            const getOffers = forceFresh && API.GET_FRESH ? API.GET_FRESH : API.GET;
+            const res = await getOffers("Offers");
             if (res && res.Response) {
                 setOffers(res.Response);
             }
@@ -41,16 +50,18 @@ const ViewOffersPage = () => {
             setLoading(false);
             setRefreshing(false);
         }
-    };
-
-    const handleRefresh = () => {
-        setRefreshing(true);
-        fetchOffers();
-    };
-
-    useEffect(() => {
-        fetchOffers();
     }, []);
+
+    const handleRefresh = async () => {
+        setRefreshing(true);
+        await fetchOffers(true);
+    };
+
+    useFocusEffect(
+        useCallback(() => {
+            fetchOffers(true);
+        }, [fetchOffers])
+    );
 
     const renderOfferItem = (offer) => (
         <TouchableOpacity
@@ -83,7 +94,7 @@ const ViewOffersPage = () => {
                 <View style={styles.dateContainer}>
                     <Feather name="calendar" size={14} color="#6B7280" />
                     <Text style={styles.dateText}>
-                        {format(new Date(offer.startdate), 'MMM dd')} - {format(new Date(offer.enddate), 'MMM dd, yyyy')}
+                        {format(parseCalendarDate(offer.startdate), 'MMM dd')} - {format(parseCalendarDate(offer.enddate), 'MMM dd, yyyy')}
                     </Text>
                 </View>
 
@@ -238,7 +249,7 @@ const ViewOffersPage = () => {
                                                     <Feather name="calendar" size={20} color="#6B7280" />
                                                     <Text style={styles.detailLabel}>Start Date:</Text>
                                                     <Text style={styles.detailValue}>
-                                                        {format(new Date(selectedOffer.startdate), 'MMM dd, yyyy')}
+                                                         {format(parseCalendarDate(selectedOffer.startdate), 'MMM dd, yyyy')}
                                                     </Text>
                                                 </View>
 
@@ -246,7 +257,7 @@ const ViewOffersPage = () => {
                                                     <Feather name="calendar" size={20} color="#6B7280" />
                                                     <Text style={styles.detailLabel}>End Date:</Text>
                                                     <Text style={styles.detailValue}>
-                                                        {format(new Date(selectedOffer.enddate), 'MMM dd, yyyy')}
+                                                         {format(parseCalendarDate(selectedOffer.enddate), 'MMM dd, yyyy')}
                                                     </Text>
                                                 </View>
 

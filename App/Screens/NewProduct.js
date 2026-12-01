@@ -8,6 +8,7 @@ import {
   TextInput,
   TouchableOpacity,
   Dimensions,
+  Alert,
 } from "react-native";
 import Icon from "react-native-vector-icons/MaterialCommunityIcons";
 import * as DocumentPicker from "expo-document-picker";
@@ -18,6 +19,7 @@ import { useLoading } from "../../App_Utils/Contexts/LoadingContext";
 import { Image } from 'expo-image';
 function calcMrp(price, discount) {
   if (!discount || discount <= 0) return price;
+  if (discount >= 100) return null;
   return Math.round((price * 100) / (100 - discount));
 }
 
@@ -25,7 +27,7 @@ export default function NewProduct() {
   const { setLoading } = useLoading();
   const nav = useNavigation();
   const route = useRoute();
-  const { typedata } = route.params;
+  const typedata = route.params?.typedata || {};
   //console.log(typedata)
   const [imageUri, setImageUri] = useState(null);
   const [fileInfo, setFileInfo] = useState(null);
@@ -75,6 +77,33 @@ export default function NewProduct() {
   };
 
   async function handleCreate() {
+    const price = Number(draft.price);
+    const stock = Number(draft.stock);
+    const discount = Number(draft.discount);
+    if (!draft.name.trim()) {
+      Alert.alert("Validation Error", "Product name is required.");
+      return;
+    }
+    if (!draft.description.trim()) {
+      Alert.alert("Validation Error", "Product description is required.");
+      return;
+    }
+    if (!Number.isFinite(price) || price <= 0) {
+      Alert.alert("Validation Error", "Price must be greater than zero.");
+      return;
+    }
+    if (!Number.isFinite(stock) || stock < 0) {
+      Alert.alert("Validation Error", "Stock cannot be negative.");
+      return;
+    }
+    if (!Number.isFinite(discount) || discount < 0 || discount >= 100) {
+      Alert.alert("Validation Error", "Discount must be between 0 and 99 percent.");
+      return;
+    }
+    if (!typedata.transid) {
+      Alert.alert("Error", "Product category/type data is missing. Please reopen this form.");
+      return;
+    }
     setSaving(true);
     try {
       await Insert(draft);
@@ -120,20 +149,22 @@ export default function NewProduct() {
         categoryid: typedata.categoryid,
         sectionid: typedata.sectionid,
         sectionname: typedata.sectionname,
-        menuid: typedata.menuname,
-        menuname: typedata.menuid,
+        menuid: typedata.menuid,
+        menuname: typedata.menuname,
         rcu: "ADMIN",
       };
       //console.log(data, "Type Menu");
-      const { Response } = await API.POST("Product", data);
-nav.goBack();
-      console.log(Response);
-      if (Response === "Successfully Inserted") {
-       // nav.goBack();
+      const response = await API.POST("Product", data);
+      if (!response || response.Status === false || response.status === false || response.Response === false) {
+        throw new Error(response?.Message || response?.message || "Product creation was not accepted.");
       }
+      Alert.alert("Success", "Product created successfully.", [
+        { text: "OK", onPress: () => nav.goBack() },
+      ]);
       //   //fetchData();
     } catch (err) {
-      console.log(err);
+      console.log("Product creation error:", err);
+      Alert.alert("Error", err?.message || "Product could not be created.");
     } finally {
       setLoading(false);
     }

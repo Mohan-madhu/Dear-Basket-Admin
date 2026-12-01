@@ -227,6 +227,9 @@
 
 // AdminDashboardScreen.jsx
 import React, { useState } from 'react';
+import { useDispatch } from 'react-redux';
+import { clearCart } from '../Redux/CartReducer';
+import { clearFavorites } from '../Redux/FavouriteReducer';
 import { View, Text, TouchableOpacity, ScrollView, Dimensions, Platform, StatusBar, ActivityIndicator } from 'react-native';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -244,6 +247,7 @@ const Tab = createMaterialTopTabNavigator();
 
 const AdminDashboardScreen = () => {
   const navigation = useNavigation();
+  const dispatch = useDispatch();
   const { width } = Dimensions.get('window');
   const cardWidth = width * 0.45;
   const [loggingOut, setLoggingOut] = useState(false);
@@ -300,6 +304,10 @@ const AdminDashboardScreen = () => {
               await Storage.removeData('USER');
               await Storage.removeData('ROLE');
               await Storage.removeData('DATA');
+              await Storage.removeData('ACCESS_TOKEN');
+              await Storage.removeData('USERID');
+              dispatch(clearCart());
+              dispatch(clearFavorites());
               resetToLogin(navigation);
             } catch (e) {
               Toaster.errortop('Logout failed');
@@ -396,6 +404,7 @@ const AdminDashboardScreen = () => {
     { id: 209, title: 'Daily Milk Active Bookings', gradient: gradientPairs[14], screen: 'DailyMilkActiveBookingScreen', icon: 'tag' },
     { id: 210, title: 'Manage Milk Products', gradient: gradientPairs[15], screen: 'DailyMilkProductsManageScreen', icon: 'bottle-tonic-plus' },
     { id: 211, title: 'Milk Complaints', gradient: ['#0891b2', '#164e63'], screen: 'DailyMilkComplaintAdminInbox', icon: 'message-text-outline' },
+    { id: 212, title: 'Milk Cancellation Requests', gradient: ['#e11d48', '#9f1239'], screen: 'DailyMilkCancellationRequests', icon: 'account-cancel-outline' },
   ];
 
   const deliveryOrdersCards = [

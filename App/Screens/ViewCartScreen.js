@@ -22,6 +22,8 @@ import {
 import { FontAwesome } from "@expo/vector-icons";
 import FontAwesome5 from "@expo/vector-icons/FontAwesome5";
 import Toaster from "../../App_Utils/Services/ToastService";
+import PaymentMethodSelector from "../Components_New/PaymentMethodSelector";
+import { payWithRazorpay } from "../../App_Utils/Services/RazorpayService";
 import { useLoading } from "../../App_Utils/Contexts/LoadingContext";
 import {
     Easing,
@@ -132,7 +134,7 @@ const ViewCartScreen = () => {
                     <Text className="text-lg font-bold">{item.productname}</Text>
                     <Text className="text-sm text-gray-500">{item.variantname}</Text>
                     <Text className="text-lg font-bold mt-1">
-                        ₹{formatCurrency(item.price)} x {formatCurrency(item.orderquantity)}
+                         Rs. {formatCurrency(item.price)} x {formatCurrency(item.orderquantity)}
                     </Text>
                 </View>
 
@@ -171,6 +173,7 @@ const ViewCartScreen = () => {
     const [currentSection, setCurrentSection] = useState(1); // 1: Products, 2: Order Details, 3: Location
     const [deliveryOption, setDeliveryOption] = useState(1); // 1 for Fast Delivery, 2 for With Daily Milk
     const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+    const [paymentMethod, setPaymentMethod] = useState("ONLINE");
     const [featureSettings, setFeatureSettings] = useState(null);
     const allCart = useSelector((state) => state.cart.cart || []);
     const cart = useMemo(
@@ -262,25 +265,39 @@ const ViewCartScreen = () => {
     const [location, setLocation] = useState(null);
 
     const getLocation = async () => {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== "granted") {
+        try {
+            const { status } = await Location.requestForegroundPermissionsAsync();
+            if (status !== "granted") {
+                Toaster.errortop(
+                    "Location Error",
+                    "Permission to access location was denied. You can enter Latitude and Longitude manually."
+                );
+                return false;
+            }
+
+            const loc = await Location.getCurrentPositionAsync({});
+            setLocation(loc);
+            setLatitude(loc.coords.latitude);
+            setLongitude(loc.coords.longitude);
+            Toaster.infotop("Location Updated Successfully...");
+            return true;
+        } catch (error) {
+            console.log("Error fetching location:", error);
             Toaster.errortop(
                 "Location Error",
-                "Permission to access location was denied"
+                "Unable to fetch your current location. Please enable GPS or enter Latitude and Longitude manually."
             );
-            return;
+            return false;
         }
-        const loc = await Location.getCurrentPositionAsync({});
-        setLocation(loc);
-        setLatitude(loc.coords.latitude);
-        setLongitude(loc.coords.longitude);
-        Toaster.infotop("Location Updated Successfully...");
     };
 
-    const ForceGetLocation = () => {
-        setLoading(true, "Fetching Currect Location");
-        getLocation();
-        setLoading(false);
+    const ForceGetLocation = async () => {
+        setLoading(true, "Fetching Current Location...");
+        try {
+            await getLocation();
+        } finally {
+            setLoading(false);
+        }
     };
 
     // Function to handle Next button
@@ -320,17 +337,25 @@ const ViewCartScreen = () => {
             const res = await API.GET("user/dailymilk-active-check/" + userData.transid);
             console.log("API Response for CheckAlreadyRegistered:", res);
             console.log("CheckAlreadyRegistered Response:", res);
-            if (res.Response.length === 0) {
+            const registrations = Array.isArray(res?.Response) ? res.Response : [];
+            if (registrations.length === 0) {
                 setisdailymilkuser(false)
                 setDeliveryOption(1);
                 setdeliveryfee(NORMAL_DELIVERY_CHARGE);
                 console.log("Not a Daily Milk User")
-            } else if (res.Response[0].status === 1) {
+            } else if (isEnabledValue(registrations[0]?.status)) {
                 setisdailymilkuser(true)
                 console.log("Daily Milk User")
+            } else {
+                setisdailymilkuser(false);
+                setDeliveryOption(1);
+                setdeliveryfee(NORMAL_DELIVERY_CHARGE);
             }
-        } catch {
-            setLoading(false);
+        } catch (error) {
+            console.error("Daily Milk status check failed:", error);
+            setisdailymilkuser(false);
+            setDeliveryOption(1);
+            setdeliveryfee(NORMAL_DELIVERY_CHARGE);
             // handle error if needed
         } finally {
             setLoading(false);
@@ -344,7 +369,7 @@ const ViewCartScreen = () => {
             await CheckAlreadyRegistered();
         };
         checkUser();
-    }, [userData, isdailymilkuser]);
+    }, [userData]);
 
     useEffect(() => {
         if (!isdailymilkuser && deliveryOption !== 1) {
@@ -414,34 +439,14 @@ const ViewCartScreen = () => {
         };
     };
 
-    const reduceVariantStockAfterOrder = async (variantsById = new Map()) => {
-        const quantityByVariantId = cart.reduce((map, item) => {
-            const variantid = String(item?.variantid || "");
-            if (!variantid) return map;
-            map.set(variantid, (map.get(variantid) || 0) + Number(item?.orderquantity || 0));
-            return map;
-        }, new Map());
-
-        for (const [variantid, orderedQty] of quantityByVariantId.entries()) {
-            const latestVariant = variantsById.get(variantid);
-            if (!latestVariant) continue;
-
-            const currentStock = Number(latestVariant?.stockquantity ?? 0);
-            const nextStock = Math.max(0, currentStock - orderedQty);
-
-            await API.PUT("ProductVariant/stock", {
-                variantid,
-                stockquantity: nextStock,
-                luu: userData?.name || userData?.transid || "USER",
-            });
-        }
-    };
-
-
-
     const ProceeedToPay = async () => {
         if (isPlacingOrder) {
             console.log("Already placing order, ignoring duplicate click");
+            return;
+        }
+
+        if (paymentMethod !== "ONLINE") {
+            Alert.alert("Online payment required", "Please use Razorpay. Cash on Delivery is coming soon.");
             return;
         }
 
@@ -477,12 +482,27 @@ const ViewCartScreen = () => {
                 Toaster.errortop("Postal Code is missing");
                 return;
             }
-            if (!latitude) {
-                Toaster.errortop("Latitude is missing. Please turn on the Location.");
+            const latitudeText =
+                latitude === null || latitude === undefined ? "" : String(latitude).trim();
+            const longitudeText =
+                longitude === null || longitude === undefined ? "" : String(longitude).trim();
+            const latitudeNumber = Number(latitudeText);
+            const longitudeNumber = Number(longitudeText);
+
+            if (!latitudeText) {
+                Toaster.errortop("Latitude is missing. Please enter it or fetch your current location.");
                 return;
             }
-            if (!longitude) {
-                Toaster.errortop("Longitude is missing. Please turn on the Location.");
+            if (!Number.isFinite(latitudeNumber) || latitudeNumber < -90 || latitudeNumber > 90) {
+                Toaster.errortop("Latitude must be a number between -90 and 90.");
+                return;
+            }
+            if (!longitudeText) {
+                Toaster.errortop("Longitude is missing. Please enter it or fetch your current location.");
+                return;
+            }
+            if (!Number.isFinite(longitudeNumber) || longitudeNumber < -180 || longitudeNumber > 180) {
+                Toaster.errortop("Longitude must be a number between -180 and 180.");
                 return;
             }
 
@@ -500,12 +520,25 @@ const ViewCartScreen = () => {
 
             log("All Requirements Met");
 
-            let ProductOrderid = uuidv4();
+            const pendingOrderKey = `PENDING_CART_ORDER_${userData.transid}`;
+            const cartFingerprint = JSON.stringify({
+                deliveryOption,
+                paymentMethod,
+                items: cart.map((item) => ({
+                    variantid: item?.variantid,
+                    orderquantity: item?.orderquantity,
+                })),
+            });
+            const storedPendingOrder = await Storage.getData(pendingOrderKey);
+            const canResumePendingOrder =
+                storedPendingOrder?.productorderid &&
+                storedPendingOrder?.cartFingerprint === cartFingerprint;
+            let ProductOrderid = canResumePendingOrder ? storedPendingOrder.productorderid : uuidv4();
             let selectedDeliveryType = null;
             let selectedOrderDate = null;
 
             console.log("Delivery Option Selected:", deliveryOption === 1 ? "Fast Delivery" : "With Daily Milk");
-            if (deliveryOption === 2) {
+            if (deliveryOption === 2 && !canResumePendingOrder) {
                 console.log("Daily Milk User - Generating Order ID with Partner Letter...");
 
                 const mappedpartnerid = userData?.mappedpartnerid;
@@ -563,21 +596,29 @@ const ViewCartScreen = () => {
                 "deliverycity": city,
                 "deliverystate": state || "TAMIL NADU",
                 "deliverypincode": postalcode,
-                "latitude": latitude.toString(),
-                "longitude": longitude.toString(),
+                "latitude": latitudeNumber.toString(),
+                "longitude": longitudeNumber.toString(),
                 "orderstatus": "Order Placed by " + userData.name,
                 "orderplaced": 1,
                 "orderplacedby": userData.name,
                 "rcu": userData.name,
-                "orderdata": JSON.stringify(cart)
+                "orderdata": JSON.stringify(cart),
+                "paymentmode": paymentMethod === "ONLINE" ? "Razorpay" : "COD",
+                "paymentstatus": "Pending"
             }
+
+            await Storage.storeData(pendingOrderKey, {
+                productorderid: ProductOrderid,
+                cartFingerprint,
+                createdAt: new Date().toISOString(),
+            });
 
             log("Creating Order ...")
             const orderRes = await API.POST("ProductOrder", data);
             const orderMsg = orderRes.message || orderRes.Response;
             log("Product Order Response :", orderMsg);
 
-            if (orderMsg !== "Product order created successfully.") {
+            if (orderMsg !== "Product order created successfully." && !orderRes?.idempotent) {
                 Toaster.infotop(orderMsg);
                 log(orderMsg, "ERROR");
                 return;
@@ -624,10 +665,69 @@ const ViewCartScreen = () => {
                 log("Product Order Details Response :", msg);
             }
 
-            setLoading(true, "Updating product stock...");
-            await reduceVariantStockAfterOrder(stockCheck.variantsById);
+            let paymentResult = null;
+            if (paymentMethod === "ONLINE") {
+                setLoading(false);
+                try {
+                    paymentResult = await payWithRazorpay({
+                        orderType: "GROCERY",
+                        orderId: ProductOrderid,
+                        userData,
+                        description: `Dear Basket order ${ProductOrderid}`,
+                    });
+                } catch (paymentError) {
+                    log(paymentError.message, "ERROR");
 
-            Toaster.successtop("Order Created Successfully");
+                    if (paymentError.stage === "already-paid") {
+                        await Storage.removeData(pendingOrderKey);
+                        Toaster.successtop("Payment already completed for this order.");
+                        dispatch(clearNormalCart());
+                        navigation.navigate("MyOrdersScreen");
+                        return;
+                    }
+
+                    if (paymentError.stage !== "verify") {
+                        try {
+                            await API.PUT("ProductOrder/cancel", {
+                                productorderid: ProductOrderid,
+                                ordercalcelledby: userData.name,
+                                ordercancelledreason: "Online payment not completed",
+                                luu: userData.name,
+                            });
+                        } catch (cancelError) {
+                            log(`Failed to cancel unpaid order: ${cancelError.message}`, "ERROR");
+                        }
+
+                        await Storage.removeData(pendingOrderKey);
+
+                        Toaster.errortop(paymentError.message || "Payment cancelled. Please try again.");
+                        return;
+                    }
+
+                    Toaster.infotop("Payment received. We are confirming it - please check My Orders.");
+                    await Storage.removeData(pendingOrderKey);
+                    dispatch(clearNormalCart());
+                    navigation.navigate("MyOrdersScreen");
+                    return;
+                }
+            }
+
+            const stockWarning = paymentResult?.verification?.warning;
+            if (stockWarning) {
+                await Storage.removeData(pendingOrderKey);
+                Toaster.infotop(
+                    stockWarning.message ||
+                        "Payment received. Our team will contact you about stock availability."
+                );
+                dispatch(clearNormalCart());
+                navigation.navigate("MyOrdersScreen");
+                return;
+            }
+
+            Toaster.successtop(
+                paymentMethod === "ONLINE" ? "Payment successful. Order placed!" : "Order Created Successfully"
+            );
+            await Storage.removeData(pendingOrderKey);
             dispatch(clearNormalCart());
             navigation.navigate("MyOrdersScreen");
         } catch (error) {
@@ -732,7 +832,7 @@ const ViewCartScreen = () => {
                                     Item Total
                                 </Text>
                                 <Text className="text-base font-normal">
-                                    ₹{formatCurrency(total)}
+                                     Rs. {formatCurrency(total)}
                                 </Text>
                             </View>
 
@@ -741,7 +841,7 @@ const ViewCartScreen = () => {
                                     Delivery Fee
                                 </Text>
                                 <Text className="text-base font-bold text-orange-500">
-                                    {deliveryfee === "FREE" ? "FREE" : `₹${formatCurrency(deliveryfee)}`}
+                                     {deliveryfee === "FREE" ? "FREE" : `Rs. ${formatCurrency(deliveryfee)}`}
                                 </Text>
                             </View>
 
@@ -750,7 +850,7 @@ const ViewCartScreen = () => {
                                     Taxes & Charges
                                 </Text>
                                 <Text className="text-base font-bold text-orange-500">
-                                    {`${formatCurrency(taxpercentage)}% - ₹${formatCurrency((total * taxpercentage) / 100)}`}
+                                     {`${formatCurrency(taxpercentage)}% - Rs. ${formatCurrency((total * taxpercentage) / 100)}`}
                                 </Text>
                             </View>
 
@@ -761,11 +861,19 @@ const ViewCartScreen = () => {
                                     To Pay
                                 </Text>
                                 <Text className="text-lg font-bold">
-                                    ₹{formatCurrency(total + (total * taxpercentage) / 100 + (deliveryfee === "FREE" ? 0 : NORMAL_DELIVERY_CHARGE))}
+                                     Rs. {formatCurrency(total + (total * taxpercentage) / 100 + (deliveryfee === "FREE" ? 0 : NORMAL_DELIVERY_CHARGE))}
                                 </Text>
                             </View>
 
                             {/* Delivery Options Section */}
+                            <View className="mt-6">
+                                <PaymentMethodSelector
+                                    value={paymentMethod}
+                                    onChange={setPaymentMethod}
+                                    accent="blue"
+                                />
+                            </View>
+
                             <View className="mt-6">
                                 <Text className="text-lg font-bold mb-1">
                                     Select Delivery Option
@@ -805,7 +913,7 @@ const ViewCartScreen = () => {
                                                                     Fast Delivery
                                                                 </Text>
                                                                 <Text className="text-sm font-bold text-blue-600">
-                                                                    ₹{formatCurrency(NORMAL_DELIVERY_CHARGE)}
+                                                                     Rs. {formatCurrency(NORMAL_DELIVERY_CHARGE)}
                                                                 </Text>
                                                             </View>
                                                             <Text className="text-xs text-gray-500 mt-1">
@@ -898,7 +1006,7 @@ const ViewCartScreen = () => {
                                                                     Switch to Fast Delivery
                                                                 </Text>
                                                                 <Text className="text-xs text-blue-700 mt-0.5">
-                                                                    Send separately for ₹{formatCurrency(NORMAL_DELIVERY_CHARGE)}
+                                                                     Send separately for Rs. {formatCurrency(NORMAL_DELIVERY_CHARGE)}
                                                                 </Text>
                                                             </View>
                                                         </View>
@@ -991,46 +1099,42 @@ const ViewCartScreen = () => {
                                 />
                             </View>
 
-                            {latitude && longitude ? (
-                                <>
-                                    <View className="mb-4">
-                                        <Text className="font-semibold text-gray-700">
-                                            Latitude
-                                        </Text>
-                                        <TextInput
-                                            editable={false}
-                                            value={latitude ? latitude.toString() : ""}
-                                            onChangeText={setLatitude}
-                                            placeholder="Enter your Latitude"
-                                            className="border border-gray-300 rounded-lg p-3 mt-2 text-lg"
-                                        />
-                                    </View>
+                            <View className="mb-4">
+                                <Text className="font-semibold text-gray-700">
+                                    Latitude
+                                </Text>
+                                <TextInput
+                                    value={latitude !== null && latitude !== undefined ? latitude.toString() : ""}
+                                    onChangeText={setLatitude}
+                                    placeholder="Enter or paste your Latitude"
+                                    keyboardType="numeric"
+                                    className="border border-gray-300 rounded-lg p-3 mt-2 text-lg"
+                                />
+                            </View>
 
-                                    <View className="mb-4">
-                                        <Text className="font-semibold text-gray-700">
-                                            Longitude
-                                        </Text>
-                                        <TextInput
-                                            editable={false}
-                                            value={longitude ? longitude.toString() : ""}
-                                            onChangeText={setLongitude}
-                                            placeholder="Enter your Longitude"
-                                            className="border border-gray-300 rounded-lg p-3 mt-2 text-lg"
-                                        />
-                                    </View>
-                                </>
-                            ) : (
-                                <View className="mb-6">
-                                    <TouchableOpacity
-                                        onPress={ForceGetLocation}
-                                        className="bg-orange-400 py-3 rounded-lg"
-                                    >
-                                        <Text className="text-white text-center text-xl font-semibold">
-                                            Fetch Current Location
-                                        </Text>
-                                    </TouchableOpacity>
-                                </View>
-                            )}
+                            <View className="mb-4">
+                                <Text className="font-semibold text-gray-700">
+                                    Longitude
+                                </Text>
+                                <TextInput
+                                    value={longitude !== null && longitude !== undefined ? longitude.toString() : ""}
+                                    onChangeText={setLongitude}
+                                    placeholder="Enter or paste your Longitude"
+                                    keyboardType="numeric"
+                                    className="border border-gray-300 rounded-lg p-3 mt-2 text-lg"
+                                />
+                            </View>
+
+                            <View className="mb-6">
+                                <TouchableOpacity
+                                    onPress={ForceGetLocation}
+                                    className="bg-orange-400 py-3 rounded-lg"
+                                >
+                                    <Text className="text-white text-center text-xl font-semibold">
+                                        Fetch Current Location
+                                    </Text>
+                                </TouchableOpacity>
+                            </View>
                         </View>
                     </View>
 

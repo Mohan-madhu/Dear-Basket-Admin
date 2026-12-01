@@ -17,6 +17,7 @@ export default function DailyMilkActionHub({
   onRenew,
   onDemo,
   onRefresh,
+  cancellationActions,
 }) {
   const dailyMilkEnabled = isFeatureEnabled(featureSettings, FEATURE_KEYS.DAILY_MILK);
   const demoEnabled = isFeatureEnabled(featureSettings, FEATURE_KEYS.DEMO_DAILY_MILK);
@@ -65,6 +66,8 @@ export default function DailyMilkActionHub({
           </View>
         ) : null}
       </View>
+
+      {cancellationActions}
 
       {isFuture ? (
         <ActionTile

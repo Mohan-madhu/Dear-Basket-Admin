@@ -57,6 +57,7 @@ export const buildDearKitchenOrderPayload = ({
   longitude,
   specialInstructions,
   cart,
+  paymentMode,
 }) => {
   const totals = getDearKitchenOrderTotals(cart);
   const orderSlotSnapshot = {
@@ -92,7 +93,8 @@ export const buildDearKitchenOrderPayload = ({
     longitude: normalizeText(longitude),
     specialinstructions: normalizeText(specialInstructions),
     totalamount: totals.totalAmount,
-    paymentmode: "COD",
+    paymentmode: paymentMode === "ONLINE" ? "Razorpay" : "COD",
+    paymentstatus: "Pending",
     rcu: nowName,
     orderdata: JSON.stringify(items),
   };

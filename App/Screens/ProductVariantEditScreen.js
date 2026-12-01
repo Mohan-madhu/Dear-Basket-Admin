@@ -384,7 +384,7 @@ const VariantEditScreen = () => {
                     <View className="space-y-3">
                         <View className="flex-row space-x-3">
                             <View className="flex-1 mr-2">
-                                <Text className="text-gray-600 mb-1">Base Price ($)</Text>
+                                <Text className="text-gray-600 mb-1">Base Price (₹)</Text>
                                 <TextInput
                                     value={variantData.baseprice?.toString()}
                                     onChangeText={(text) => handleInputChange('baseprice', text)}
@@ -395,7 +395,7 @@ const VariantEditScreen = () => {
                                 {errors.baseprice && <Text className="text-red-500 text-xs mt-1">{errors.baseprice}</Text>}
                             </View>
                             <View className="flex-1 ml-2">
-                                <Text className="text-gray-600 mb-1">Selling Price ($)</Text>
+                                <Text className="text-gray-600 mb-1">Selling Price (₹)</Text>
                                 <TextInput
                                     value={variantData.sellingprice?.toString()}
                                     onChangeText={(text) => handleInputChange('sellingprice', text)}

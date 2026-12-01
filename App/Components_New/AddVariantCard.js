@@ -498,7 +498,7 @@ const AddVariantCard = ({ productData, editProductData }) => {
                     <View className="flex-row space-x-3">
                       <View className="flex-1">
                         <Text className="text-gray-600 mb-1 font-medium">
-                          Base Price ($)*
+                          Base Price (₹)*
                         </Text>
                         <TextInput
                           placeholder="199.99"
@@ -517,7 +517,7 @@ const AddVariantCard = ({ productData, editProductData }) => {
                       </View>
                       <View className="flex-1">
                         <Text className="text-gray-600 mb-1 font-medium">
-                          Selling Price ($)*
+                          Selling Price (₹)*
                         </Text>
                         <TextInput
                           placeholder="179.99"

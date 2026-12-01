@@ -378,7 +378,7 @@ const AddVariantCard = ({ productData, editProductData }) => {
 
                   <View className="flex-row space-x-3">
                     <View className="flex-1">
-                      <Text className="text-gray-600 mb-1 font-medium">Base Price ($)*</Text>
+                      <Text className="text-gray-600 mb-1 font-medium">Base Price (Rs.)*</Text>
                       <TextInput
                         placeholder="199.99"
                         keyboardType="numeric"
@@ -389,7 +389,7 @@ const AddVariantCard = ({ productData, editProductData }) => {
                       {errors.baseprice && <Text className="text-red-500 text-xs mt-1">{errors.baseprice}</Text>}
                     </View>
                     <View className="flex-1">
-                      <Text className="text-gray-600 mb-1 font-medium">Selling Price ($)*</Text>
+                      <Text className="text-gray-600 mb-1 font-medium">Selling Price (Rs.)*</Text>
                       <TextInput
                         placeholder="179.99"
                         keyboardType="numeric"
@@ -472,7 +472,7 @@ const AddVariantCard = ({ productData, editProductData }) => {
 
                 <View className="flex-row space-x-3">
                   <View className="flex-1">
-                    <Text className="text-gray-600 mb-1 font-medium">Base Price ($)*</Text>
+                    <Text className="text-gray-600 mb-1 font-medium">Base Price (Rs.)*</Text>
                     <TextInput
                       placeholder="199.99"
                       keyboardType="numeric"
@@ -483,7 +483,7 @@ const AddVariantCard = ({ productData, editProductData }) => {
                     {errors.baseprice && <Text className="text-red-500 text-xs mt-1">{errors.baseprice}</Text>}
                   </View>
                   <View className="flex-1">
-                    <Text className="text-gray-600 mb-1 font-medium">Selling Price ($)*</Text>
+                    <Text className="text-gray-600 mb-1 font-medium">Selling Price (Rs.)*</Text>
                     <TextInput
                       placeholder="179.99"
                       keyboardType="numeric"

@@ -1,4 +1,4 @@
-// routes/API/DearBasket/User.js
+// routes/API/DEARBASKET/User.js
 const express = require('express');
 const router = express.Router();
 const { pool, poolConnect, sql } = require('../../config/db_dearbasket');
@@ -6,6 +6,19 @@ const { pool, poolConnect, sql } = require('../../config/db_dearbasket');
 
 
 const clean = (value) => String(value ?? '').trim();
+
+const MAX_MAPPING_IDS = 1000;
+
+// Builds a parameterized "IN (@p0, @p1, ...)" list. Only placeholder names are
+// interpolated; every value is bound through request.input().
+const buildInClause = (request, prefix, values) => {
+  const placeholders = values.map((value, index) => {
+    const name = `${prefix}${index}`;
+    request.input(name, sql.VarChar(sql.MAX), String(value));
+    return `@${name}`;
+  });
+  return placeholders.join(', ');
+};
 
 // const accountSelectSql = `
 //   SELECT
@@ -74,7 +87,6 @@ const accountSelectSql = `
     u.milkdeliverytype,
     l.transid AS loginid,
     l.username,
-    l.password,
     l.failedattempts,
     l.islocked,
     l.isdeleted,
@@ -530,7 +542,7 @@ router.put('/', async (req, res, next) => {
   }
 });
 
-// PUT /API/DearBasket/partner-user-mapping
+// PUT /API/DEARBASKET/partner-user-mapping
 router.put('/partner-user-mapping/', async (req, res, next) => {
   try {
     const partnerid = req.body.partnerid;
@@ -545,6 +557,10 @@ router.put('/partner-user-mapping/', async (req, res, next) => {
 
     if (!Array.isArray(userids) || userids.length === 0) {
       return res.status(400).json({ message: 'Missing or empty UserIDs.' });
+    }
+
+    if (userids.length > MAX_MAPPING_IDS) {
+      return res.status(400).json({ message: `Too many UserIDs (max ${MAX_MAPPING_IDS}).` });
     }
 
     await poolConnect; // same as in login
@@ -563,18 +579,15 @@ router.put('/partner-user-mapping/', async (req, res, next) => {
 
     console.log('Users unmapped from this partner:', result1.recordset[0].affected);
 
-    // 2) Map selected users to this partner
-    const useridlist = userids.map(d => `'${d}'`).join(',');
-
-    console.log('UserID list for update:', useridlist);
-
+    // 2) Map selected users to this partner (values are bound, never interpolated)
     const mapRequest = pool.request();
     mapRequest.input('transid', sql.VarChar, partnerid);
+    const useridPlaceholders = buildInClause(mapRequest, 'userid', userids);
 
     const result = await mapRequest.query(`
       UPDATE tbl_user
       SET mappedpartnerid = @transid
-      WHERE transid IN (${useridlist});
+      WHERE transid IN (${useridPlaceholders});
 
       SELECT @@ROWCOUNT AS affected;
     `);
@@ -698,11 +711,12 @@ router.put('/partner-user-mapping_bak/', async (req, res, next) => {
       return res.status(400).json({ message: 'Missing or empty UserIDs.' });
     }
 
+    if (userids.length > MAX_MAPPING_IDS) {
+      return res.status(400).json({ message: `Too many UserIDs (max ${MAX_MAPPING_IDS}).` });
+    }
 
-    const useridlist = userids.map(d => `'${d}'`).join(',');
+    const useridPlaceholders = buildInClause(request, 'userid', userids);
 
-    console.log(partnerid)
-    console.log(useridlist)
     await poolConnect;
 
     const result1 = await request.query(`
@@ -716,7 +730,7 @@ router.put('/partner-user-mapping_bak/', async (req, res, next) => {
     const result = await request.query(`
       UPDATE tbl_user
       SET mappedpartnerid = @transid
-      WHERE transid in (${useridlist})
+      WHERE transid in (${useridPlaceholders})
       SELECT @@ROWCOUNT AS affected;
     `);
 

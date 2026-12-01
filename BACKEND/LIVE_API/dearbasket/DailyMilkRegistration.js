@@ -1,4 +1,4 @@
-// routes/API/DearBasket/DailyMilkRegistration.js
+// routes/API/DEARBASKET/DailyMilkRegistration.js
 const express = require('express');
 const router = express.Router();
 const { pool, poolConnect, sql } = require('../../config/db_dearbasket');

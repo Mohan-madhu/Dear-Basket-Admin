@@ -27,6 +27,8 @@ import {
   getDearKitchenOrderTotals,
 } from "./data/checkoutAdapter";
 import { fetchKitchenDetailBundle } from "./data/liveDearKitchen";
+import PaymentMethodSelector from "../../Components_New/PaymentMethodSelector";
+import { payWithRazorpay } from "../../../App_Utils/Services/RazorpayService";
 
 const DEAR_KITCHEN_ADDRESS_KEY_PREFIX = "DEAR_KITCHEN_CHECKOUT_ADDRESS";
 
@@ -174,6 +176,7 @@ export default function DearKitchenCheckoutScreen() {
   const [pincode, setPincode] = useState("");
   const [latitude, setLatitude] = useState("");
   const [longitude, setLongitude] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("ONLINE");
 
   const dearKitchenItems = useMemo(() => getDearKitchenCartItems(cart), [cart]);
   const totals = useMemo(() => getDearKitchenOrderTotals(cart), [cart]);
@@ -356,6 +359,11 @@ export default function DearKitchenCheckoutScreen() {
       return;
     }
 
+    if (paymentMethod !== "ONLINE") {
+      Alert.alert("Online payment required", "Please use Razorpay. Cash on Delivery is coming soon.");
+      return;
+    }
+
     const orderId = buildDearKitchenOrderId();
     const deliveryDate = selectedDeliveryDate || getISTDateString();
     const payload = buildDearKitchenOrderPayload({
@@ -377,6 +385,7 @@ export default function DearKitchenCheckoutScreen() {
       longitude,
       specialInstructions,
       cart,
+      paymentMode: paymentMethod,
     });
 
     console.log("Placing Dear Kitchen order with payload:", payload);
@@ -408,13 +417,80 @@ export default function DearKitchenCheckoutScreen() {
         updatedAt: new Date().toISOString(),
       });
 
+      if (paymentMethod === "ONLINE") {
+        setGlobalLoading(false);
+        try {
+          await payWithRazorpay({
+            orderType: "DK",
+            orderId: createdOrderId,
+            userData,
+            description: `Dear Kitchen order ${createdOrderId}`,
+          });
+        } catch (paymentError) {
+          console.error("Dear Kitchen payment error:", paymentError);
+
+          if (paymentError.stage === "already-paid") {
+            dispatch(clearCartBySource({ source: "dearkitchen" }));
+            Alert.alert(
+              "Success",
+              "Payment already completed for this order.",
+              [
+                {
+                  text: "OK",
+                  onPress: () => navigation.navigate("MyOrdersScreen"),
+                },
+              ]
+            );
+            return;
+          }
+
+          if (paymentError.stage !== "verify") {
+            try {
+              await DearKitchenAPI.PUT("Orders", {
+                orderid: createdOrderId,
+                orderstatus: "Cancelled",
+                statusactorname: userData?.name || "Dear Kitchen User",
+                luu: userData?.name || "Dear Kitchen User",
+              });
+            } catch (cancelError) {
+              console.error("Failed to cancel unpaid Dear Kitchen order:", cancelError);
+            }
+
+            Alert.alert(
+              "Payment",
+              paymentError.message || "Payment was cancelled. Please try again."
+            );
+            return;
+          }
+
+          dispatch(clearCartBySource({ source: "dearkitchen" }));
+          Alert.alert(
+            "Payment pending",
+            "Payment received. We are confirming it - please check My Orders in a moment.",
+            [
+              {
+                text: "OK",
+                onPress: () => navigation.navigate("MyOrdersScreen"),
+              },
+            ]
+          );
+          return;
+        }
+      }
+
       dispatch(clearCartBySource({ source: "dearkitchen" }));
-      Alert.alert("Success", "Dear Kitchen order placed successfully.", [
-        {
-          text: "OK",
-          onPress: () => navigation.navigate("MyOrdersScreen"),
-        },
-      ]);
+      Alert.alert(
+        "Success",
+        paymentMethod === "ONLINE"
+          ? "Payment successful. Dear Kitchen order placed."
+          : "Dear Kitchen order placed successfully.",
+        [
+          {
+            text: "OK",
+            onPress: () => navigation.navigate("MyOrdersScreen"),
+          },
+        ]
+      );
     } catch (error) {
       console.error("Dear Kitchen checkout error:", error);
       Alert.alert("Checkout", getUserFacingErrorMessage(error, "Failed to place order."));
@@ -723,6 +799,14 @@ export default function DearKitchenCheckoutScreen() {
             </View>
           </View>
 
+          <View className="mt-4 rounded-2xl border border-slate-200 bg-white p-4">
+            <PaymentMethodSelector
+              value={paymentMethod}
+              onChange={setPaymentMethod}
+              accent="orange"
+            />
+          </View>
+
           {kitchenDetail?.kitchen ? (
             <View className="mt-4 rounded-2xl border border-slate-200 bg-white p-4">
               <Text className="text-[16px] font-black text-slate-900">Kitchen</Text>
@@ -745,7 +829,11 @@ export default function DearKitchenCheckoutScreen() {
             onPress={placeOrder}
           >
             <Text className="text-[14px] font-black text-white">
-              {placingOrder ? "Placing Order..." : "Place Order"}
+              {placingOrder
+                ? "Placing Order..."
+                : paymentMethod === "ONLINE"
+                  ? "Pay & Place Order"
+                  : "Place Order"}
             </Text>
           </TouchableOpacity>
         </View>

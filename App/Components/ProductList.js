@@ -54,7 +54,11 @@ export default function ProductList({ type, products, onAdd, setrefresh, searchQ
         <View className="m-1">
           <Button
             title="Add New Product"
-            onPress={() => nav.navigate("Products_New", { typedata: type })}
+            // Product-specific creation must use the legacy NewProduct form.
+            // It contains the price/stock/discount fields and the BUG-050
+            // validation and API-response handling. Products_New is the
+            // catalog metadata form and does not support this flow.
+            onPress={() => nav.navigate("NewProduct", { typedata: type })}
           />
         </View>
       )}

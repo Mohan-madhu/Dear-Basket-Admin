@@ -194,6 +194,8 @@ const Products_New_Screen = () => {
 
     setLoading(true, "Uploading Product Image…");
     let imagePath = "";
+    const hasNewImage = Boolean(fileInfo);
+    let uploadFailed = false;
 
     try {
       if (fileInfo) {
@@ -207,6 +209,7 @@ const Products_New_Screen = () => {
       }
     } catch (err) {
       console.error("Upload error:", err);
+      uploadFailed = true;
       Toaster.errortop("Image upload failed");
     } finally {
       setLoading(false);
@@ -235,8 +238,14 @@ const Products_New_Screen = () => {
         menuid: menuid || null,
         rcu: CURRENT_USER || CURRENT_USER,
         luu: CURRENT_USER || CURRENT_USER,
-        imageurl: imagePath || "No Image Uploaded",
       };
+
+      // Product edits must not overwrite an existing image when no replacement
+      // was selected or the replacement upload failed. New products retain the
+      // existing no-image fallback behavior.
+      if (!isedit || (hasNewImage && !uploadFailed)) {
+        payload.imageurl = imagePath || "No Image Uploaded";
+      }
 
       console.log("Product Payload:", payload);
 

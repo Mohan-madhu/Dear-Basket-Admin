@@ -153,6 +153,7 @@ ORDER BY
 router.get('/GetUserPaymentDetails/:id', async (req, res, next) => {
   try {
     await poolConnect;
+
     const result = await pool.request()
       .input('transid', sql.VarChar, req.params.id)
       .query(`
@@ -286,13 +287,22 @@ router.post('/', async (req, res, next) => {
 
     await poolConnect;
 
+    const productResult = await pool.request()
+      .input('productid', sql.VarChar(sql.MAX), productid)
+      .query('SELECT TOP 1 name, price FROM dbo.tbl_dailymilkproducts WHERE transid = @productid;');
+    const serverProduct = productResult.recordset?.[0];
+    if (!serverProduct) {
+      return res.status(400).json({ message: 'The selected Daily Milk product is unavailable.' });
+    }
+    const serverPrice = Number(serverProduct.price);
+    const serverQuantity = Number(quantity);
+    if (!Number.isFinite(serverPrice) || serverPrice <= 0 || !Number.isFinite(serverQuantity) || serverQuantity <= 0) {
+      return res.status(400).json({ message: 'Invalid Daily Milk product quantity.' });
+    }
+
     // fallbacks / coercions for new payment fields
-    const computedTotal = (totalamount !== undefined && totalamount !== null)
-      ? parseFloat(totalamount)
-      : (parseFloat(price) * parseFloat(quantity) * 30);
-    const computedPaid = (paidamount !== undefined && paidamount !== null)
-      ? parseFloat(paidamount)
-      : 0;
+    const computedTotal = serverPrice * serverQuantity * 30;
+    const computedPaid = 0;
 
 
 
@@ -332,7 +342,8 @@ router.post('/', async (req, res, next) => {
 
     const startDate = parseLocalYMD(bookingstartdate);
     const endDate = parseLocalYMD(bookingenddate);
-    const dayAmount = parseFloat(price) * parseFloat(quantity);
+    // Daily status rows must use the trusted database price, not the client value.
+    const dayAmount = serverPrice * serverQuantity;
 
     if (!startDate || isNaN(startDate.getTime())) {
       throw new Error("Invalid bookingstartdate");
@@ -362,20 +373,28 @@ router.post('/', async (req, res, next) => {
       .input('dailymilkregistrationid', dailymilkregistrationid || null)
       .input('userid', userid)
       .input('productid', productid)
-      .input('productname', productname)
-      .input('price', price)
-      .input('quantity', quantity)
+      .input('productname', serverProduct.name)
+      .input('price', serverPrice)
+      .input('quantity', serverQuantity)
       .input('deliverytype', deliverytype)
       .input('bookingstartdate', sql.Date, bookingstartdate)
       .input('bookingenddate', sql.Date, bookingenddate)
-      .input('payment_status', payment_status || null)
-      .input('payment_mode', payment_mode || null)
+      .input('payment_status', 'PENDING')
+      .input('payment_mode', null)
       .input('totalamount', computedTotal)
       .input('paidamount', computedPaid)
-      .input('payment_time', payment_time ? new Date(payment_time) : null)
+      .input('payment_time', null)
       .input('rcu', rcu)
       .input('renewal', renewal || 0)
       .query(`
+        IF EXISTS (
+          SELECT 1 FROM dbo.tbl_dailymilkbooking WITH (UPDLOCK, HOLDLOCK)
+          WHERE userid = @userid
+            AND bookingstartdate <= @bookingenddate
+            AND bookingenddate >= @bookingstartdate
+        )
+          THROW 51001, 'An overlapping Daily Milk booking already exists for this user.', 1;
+
         INSERT INTO tbl_dailymilkbooking
           (transid, bookingid, dailymilkregistrationid, userid, productid, productname, price, quantity, deliverytype, bookingstartdate, bookingenddate, payment_status, payment_mode, totalamount, paidamount, payment_time, rcu, status)
         OUTPUT INSERTED.*
@@ -454,7 +473,7 @@ router.post('/', async (req, res, next) => {
 
       const currentDate = new Date(startDate);
       currentDate.setDate(startDate.getDate() + i);
-      const formattedDate = currentDate.toISOString().split('T')[0];
+      const formattedDate = formatLocalYMD(currentDate);
 
       const statusRequest = new sql.Request(transaction);
       await statusRequest
@@ -604,6 +623,9 @@ WHERE s.orderid IS NULL;
     } catch (rollbackErr) {
       console.error("Error during transaction rollback:", rollbackErr);
     }
+    if (String(err?.message || '').includes('An overlapping Daily Milk booking already exists')) {
+      return res.status(409).json({ message: 'An overlapping Daily Milk booking already exists for this user.' });
+    }
     console.error("Error inserting daily milk booking or status:", err);
     next(err);
   }
@@ -683,6 +705,12 @@ router.put('/', async (req, res, next) => {
 
 router.put('/DailyMilkStatusUpdate', async (req, res, next) => {
   try {
+    const paymentFields = ['payment_status', 'payment_mode', 'totalamount', 'paidamount', 'payment_time'];
+    if (paymentFields.some((field) => req.body[field] !== undefined)) {
+      return res.status(400).json({
+        message: 'Payment state can only be changed by the verified Razorpay payment flow.',
+      });
+    }
     const id = req.body.transid;
     const userid = req.body.userid;
     const dailymilkbookingid = req.body.dailymilkbookingid;
@@ -884,72 +912,9 @@ WHERE s.orderid IS NULL;
 
 // Mark a daily milk booking as paid
 router.put('/DailyMilkMarkPaid', async (req, res, next) => {
-  try {
-    const { transid, payment_mode, totalamount, paidamount } = req.body;
-
-    if (!transid) {
-      return res.status(400).json({ message: 'transid is required.' });
-    }
-
-    await poolConnect;
-
-    const transaction = new sql.Transaction(pool);
-    await transaction.begin();
-    let result;
-    try {
-      const request = new sql.Request(transaction);
-      request.input('transid', sql.NVarChar, transid);
-      request.input('payment_status', sql.NVarChar, 'PAID');
-      request.input('payment_mode', sql.NVarChar, payment_mode || '');
-      request.input('totalamount', sql.Decimal(18, 2), Number(totalamount || 0));
-      request.input('paidamount', sql.Decimal(18, 2), Number(paidamount || 0));
-
-      result = await request.query(`
-        DECLARE @bookingAffected INT;
-
-        UPDATE tbl_dailymilkbooking
-        SET paid = 1,
-            payment_status = @payment_status,
-            payment_mode = @payment_mode,
-            totalamount = @totalamount,
-            paidamount = @paidamount,
-            payment_time = DATEADD(MINUTE, 330, GETUTCDATE()),
-            lum = DATEADD(MINUTE, 330, GETUTCDATE())
-        WHERE transid = @transid;
-
-        SET @bookingAffected = @@ROWCOUNT;
-
-        UPDATE tbl_dailymilkstatus
-        SET paid = 1,
-            received = 1,
-            receivedtime = DATEADD(MINUTE, 330, GETUTCDATE()),
-            lum = DATEADD(MINUTE, 330, GETUTCDATE())
-        WHERE dailymilkbookingid = @transid
-          AND cancelled IS NULL;
-
-        SELECT @bookingAffected AS bookingAffected, @@ROWCOUNT AS statusAffected;
-      `);
-      await transaction.commit();
-    } catch (err) {
-      await transaction.rollback();
-      throw err;
-    }
-
-    const rowInfo = result.recordset && result.recordset[0];
-
-    if (!rowInfo || rowInfo.bookingAffected === 0) {
-      return res.status(404).json({ message: 'Daily milk booking not found with the provided transid.' });
-    }
-
-    return res.json({
-      message: 'Daily milk booking marked as paid successfully.',
-      details: rowInfo
-    });
-
-  } catch (err) {
-    console.error('Error marking daily milk booking as paid:', err);
-    next(err);
-  }
+  return res.status(410).json({
+    message: 'Manual payment marking is disabled. Complete and verify payment through Razorpay.',
+  });
 });
 
 

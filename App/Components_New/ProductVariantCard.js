@@ -135,20 +135,22 @@ const ProductVariantCard = ({ variant, isActive, handleEditVariant }) => {
         />
 
         {/* Edit and Delete buttons in top right corner */}
-        <View className="absolute top-1 right-1 flex-row bg-white/80 rounded-md p-1">
-          <TouchableOpacity
-            onPress={() => handleEditVariant(variant)}
-            className="p-1 rounded-md bg-blue-100 mr-1"
-          >
-            <Ionicons name="pencil" size={16} color="#3b82f6" />
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => handleDelete(variant)}
-            className="p-1 rounded-md bg-red-100"
-          >
-            <Ionicons name="trash" size={16} color="#ef4444" />
-          </TouchableOpacity>
-        </View>
+        {ROLE === "ADMIN" && (
+          <View className="absolute top-1 right-1 flex-row bg-white/80 rounded-md p-1">
+            <TouchableOpacity
+              onPress={() => handleEditVariant(variant)}
+              className="p-1 rounded-md bg-blue-100 mr-1"
+            >
+              <Ionicons name="pencil" size={16} color="#3b82f6" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => handleDelete(variant)}
+              className="p-1 rounded-md bg-red-100"
+            >
+              <Ionicons name="trash" size={16} color="#ef4444" />
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Favorite Heart Icon */}
         <TouchableOpacity
@@ -173,11 +175,11 @@ const ProductVariantCard = ({ variant, isActive, handleEditVariant }) => {
       {/* Price section */}
       <View className="flex-row items-center mb-1">
         <Text className="text-base font-bold text-gray-900 mr-2">
-          ${variant.sellingprice.toFixed(2)}
+          ₹{variant.sellingprice.toFixed(2)}
         </Text>
         {hasDiscount && (
           <Text className="text-xs text-gray-500 line-through">
-            ${variant.baseprice.toFixed(2)}
+            ₹{variant.baseprice.toFixed(2)}
           </Text>
         )}
       </View>

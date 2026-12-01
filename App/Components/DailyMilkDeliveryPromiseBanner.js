@@ -4,9 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { API } from "../../App_Utils/Services/APIService";
 import Storage from "../../App_Utils/Services/StorageService";
 import { getDailyMilkDeliveryPromise } from "../../App_Utils/Utils/dailyMilkDeliverySchedule";
-
-const DAILY_MILK_MENU_ID = "376A5632-41F7-489C-9522-D6293A61D1E0";
-const DEAR_FOODIE_MENU_ID = "7B7A4417-266F-4D2B-88CB-F1BD590BF799";
+import { isSpecialMenuKind } from "../../App_Utils/Utils/menuIdentity";
 
 const hiddenRoutePatterns = [
   /^Login$/i,
@@ -20,11 +18,12 @@ const hiddenRoutePatterns = [
 
 const isHiddenRoute = (route) => {
   const routeName = String(route?.name || "");
-  const activeMenuId = route?.params?.activeMenuId || route?.params?.params?.activeMenuId;
+  const activeMenuKey =
+    route?.params?.activeMenuKey || route?.params?.params?.activeMenuKey;
 
   if (!routeName) return true;
 
-  if (activeMenuId === DAILY_MILK_MENU_ID || activeMenuId === DEAR_FOODIE_MENU_ID) {
+  if (isSpecialMenuKind(activeMenuKey)) {
     return true;
   }
 
@@ -92,7 +91,7 @@ export default function DailyMilkDeliveryPromiseBanner({ route }) {
     return () => {
       mounted = false;
     };
-  }, [hidden, route?.name, route?.params?.activeMenuId]);
+  }, [hidden, route?.name, route?.params?.activeMenuKey]);
 
   if (hidden || !bannerState.active) return null;
 

@@ -7,7 +7,7 @@
 
 ```js
 const partnerApplicationRoutes = require('./routes/PartnerApplication.routes');
-app.use('/API/DearBasket/PartnerApplication', partnerApplicationRoutes);
+app.use('/API/DEARBASKET/PartnerApplication', partnerApplicationRoutes);
 ```
 
 The route uses `mobile` as the partner login identifier because the deployed `tbl_user` has no `username` column. If the deployed `UserSignUp` endpoint hashes passwords, replace the direct password insert with that same hashing helper before deployment.

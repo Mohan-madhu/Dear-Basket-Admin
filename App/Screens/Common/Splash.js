@@ -70,8 +70,9 @@ export default function Splash() {
     try {
       const data = await Storage.getData("USER");
       const ROLE = await Storage.getData("ROLE");
+      const accessToken = await Storage.getData("ACCESS_TOKEN");
       console.log(`Found ROLE=${ROLE}, userdata=${!!data}`);
-      if (ROLE && data) {
+      if (ROLE && data && accessToken) {
         switch (ROLE.toUpperCase()) {
           case "ADMIN":
             navigation.replace("AdminDashboardScreen");

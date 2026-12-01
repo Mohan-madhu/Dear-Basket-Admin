@@ -77,7 +77,8 @@ router.get('/Dashboard', async (req, res, next) => {
     let { from, to } = req.query;
 
     // Default → today if not provided
-    const today = new Date().toISOString().split("T")[0];
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
     if (!from) from = today;
     if (!to) to = today;
@@ -240,11 +241,15 @@ router.put('/cancel-dates-and-extra-milk', async (req, res, next) => {
           SET cancelled = 1, lum = DATEADD(MINUTE, 330, GETUTCDATE())
           WHERE dailymilkbookingid = @transid
             AND [date] IN (${dateParams.join(',')})
+            AND [date] > CAST(SYSDATETIMEOFFSET() AT TIME ZONE 'India Standard Time' AS date)
             AND received IS NULL;
           SELECT @@ROWCOUNT AS affectedRows;
         `;
         const cancelRes = await dateReq.query(cancelSql);
         cancelledCount = cancelRes.recordset?.[0]?.affectedRows || 0;
+        if (cancelledCount !== validDates.length) {
+          throw Object.assign(new Error('Daily Milk cancellation is allowed only for future delivery dates.'), { statusCode: 409 });
+        }
 
       }
 
@@ -314,6 +319,9 @@ router.put('/cancel-dates-and-extra-milk', async (req, res, next) => {
     }
   } catch (err) {
     console.error('Error in cancel-dates-and-extra-milk:', err);
+    if (err?.statusCode) {
+      return res.status(err.statusCode).json({ message: err.message });
+    }
     next(err);
   }
 });

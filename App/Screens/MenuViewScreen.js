@@ -10,10 +10,8 @@ import {
   getFeatureSettings,
   isFeatureEnabled,
 } from "../../App_Utils/Services/FeatureSettingsService";
+import { MENU_KIND, getMenuKind } from "../../App_Utils/Utils/menuIdentity";
 import { Text, View } from "react-native";
-
-const DAILY_MILK_MENU_ID = "376A5632-41F7-489C-9522-D6293A61D1E0";
-const DEAR_FOODIE_MENU_ID = "7B7A4417-266F-4D2B-88CB-F1BD590BF799";
 
 const log = (val = "", msg = "") => {
   console.log(`[MENU VIEW SCREEN] ${msg}`, val);
@@ -25,6 +23,7 @@ export default function MenuViewScreen({ MENU, dailyMilkRefreshKey }) {
   const [loading, setLoading] = useState(false);
   const [sections, setSections] = useState([]);
   const [featureSettings, setFeatureSettings] = useState(null);
+  const menuKind = getMenuKind(MENU);
 
   const getRole = async () => {
     try {
@@ -65,7 +64,7 @@ export default function MenuViewScreen({ MENU, dailyMilkRefreshKey }) {
     };
   }, []);
 
-  if (MENU && MENU.id === DEAR_FOODIE_MENU_ID) {
+  if (menuKind === MENU_KIND.DEAR_KITCHEN) {
     if (!isFeatureEnabled(featureSettings, FEATURE_KEYS.DEAR_KITCHEN)) {
       return (
         <View className="flex-1 items-center justify-center bg-slate-50 px-6">
@@ -81,7 +80,7 @@ export default function MenuViewScreen({ MENU, dailyMilkRefreshKey }) {
     return <DearFoodieScreen />;
   }
 
-  if (ROLE && MENU && MENU.id === DAILY_MILK_MENU_ID) {
+  if (ROLE && menuKind === MENU_KIND.DAILY_MILK) {
     if (!isFeatureEnabled(featureSettings, FEATURE_KEYS.DAILY_MILK)) {
       return (
         <View className="flex-1 items-center justify-center bg-slate-950 px-6">

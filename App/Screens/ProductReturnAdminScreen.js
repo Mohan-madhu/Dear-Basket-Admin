@@ -100,30 +100,16 @@ const ProductReturnAdminScreen = ({ navigation }) => {
   };
 
   const fetchSummary = async () => {
-    const payload = { filterType: 'TODAY' };
-    let res = null;
-    try {
-      res = await API.PUT('ProductReturn/admin/dashboard', payload);
-    } catch {
-      res = await API.GET('ProductReturn/admin/dashboard');
-    }
+     const res = await API.GET('ProductReturn/admin/dashboard?filterType=TODAY');
     const first = Array.isArray(res?.Response) ? res.Response[0] : {};
     setSummary(first || {});
   };
 
   const fetchReturns = async () => {
-    const payload = {
-      status: selectedStatus === 'All' ? null : selectedStatus,
-      search: search?.trim() || null,
-      page: 1,
-      pageSize: 200,
-    };
-    let res = null;
-    try {
-      res = await API.PUT('ProductReturn/admin/list', payload);
-    } catch {
-      res = await API.GET('ProductReturn/admin/list');
-    }
+     const params = new URLSearchParams({ page: '1', pageSize: '200' });
+     if (selectedStatus !== 'All') params.set('status', selectedStatus);
+     if (search?.trim()) params.set('search', search.trim());
+     const res = await API.GET(`ProductReturn/admin/list?${params.toString()}`);
     setReturns(Array.isArray(res?.Response) ? res.Response : []);
   };
 
@@ -162,12 +148,7 @@ const ProductReturnAdminScreen = ({ navigation }) => {
     try {
       setSelectedReturn(item);
       setDetailsVisible(true);
-      let res = null;
-      try {
-        res = await API.PUT('ProductReturn/detail', { returnid: item?.returnid });
-      } catch {
-        res = await API.GET(`ProductReturn/${item?.returnid}`);
-      }
+       const res = await API.GET(`ProductReturn/detail?returnid=${encodeURIComponent(item?.returnid)}`);
       setSelectedDetail({
         Header: res?.Header || null,
         Details: Array.isArray(res?.Details) ? res.Details : [],

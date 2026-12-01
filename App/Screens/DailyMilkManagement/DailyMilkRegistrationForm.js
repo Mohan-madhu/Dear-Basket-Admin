@@ -9,11 +9,12 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { API, getUserFacingErrorMessage } from "../../../App_Utils/Services/APIService";
+import { getUserFacingErrorMessage } from "../../../App_Utils/Services/APIService";
 import { useLoading } from "../../../App_Utils/Contexts/LoadingContext";
 import LocationService from "../../../App_Utils/Services/LocationService";
 import FormInput from "./components/FormInput";
 import RegistrationIntroCard from "./components/RegistrationIntroCard";
+import { payDailyMilkDeposit } from "../../../App_Utils/Services/RazorpayService";
 
 const formatDateForApi = (date) => {
   if (!date) return "";
@@ -28,20 +29,25 @@ const formatDateForApi = (date) => {
 export default function DailyMilkRegistrationForm({ userData, onRegistered }) {
   const { setLoading } = useLoading();
   const [name, setName] = useState(userData?.name || "");
-  const [dob, setDob] = useState(userData?.dob || "");
+  const [dob, setDob] = useState(formatDateForApi(userData?.dob) || "");
   const [address, setAddress] = useState(userData?.deliveryaddress || userData?.address || "");
   const [mobile, setMobile] = useState(userData?.mobile || "");
   const [latitude, setLatitude] = useState(userData?.latitude || "");
   const [longitude, setLongitude] = useState(userData?.longitude || "");
-  const [familymembers, setFamilyMembers] = useState("");
+  const [familymembers, setFamilyMembers] = useState(
+    userData?.familymembers != null ? String(userData.familymembers) : ""
+  );
 
   useEffect(() => {
     setName(userData?.name || "");
-    setDob(userData?.dob || "");
+    setDob(formatDateForApi(userData?.dob) || "");
     setAddress(userData?.deliveryaddress || userData?.address || "");
     setMobile(userData?.mobile || "");
     setLatitude(userData?.latitude || "");
     setLongitude(userData?.longitude || "");
+    setFamilyMembers(
+      userData?.familymembers != null ? String(userData.familymembers) : ""
+    );
   }, [userData?.transid]);
 
   const fetchLocation = async () => {
@@ -90,10 +96,22 @@ export default function DailyMilkRegistrationForm({ userData, onRegistered }) {
       rcu: "SELF",
     };
 
-    setLoading(true, "Submitting Daily Milk Registration...");
+    if (
+      !payload.dob ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(payload.dob) ||
+      Number.isNaN(new Date(payload.dob).getTime())
+    ) {
+      Alert.alert(
+        "Validation",
+        "Enter a valid date of birth in YYYY-MM-DD format."
+      );
+      return;
+    }
+
+    setLoading(true, "Opening ₹199 refundable security deposit payment...");
     try {
-      await API.POST("DailyMilkRegistration", payload);
-      Alert.alert("Done", "Daily Milk registration saved successfully.", [
+      await payDailyMilkDeposit({ registration: payload, userData });
+      Alert.alert("Done", "Payment successful. Your Daily Milk registration is active.", [
         {
           text: "OK",
           onPress: () => {
@@ -102,10 +120,34 @@ export default function DailyMilkRegistrationForm({ userData, onRegistered }) {
         },
       ]);
     } catch (error) {
-      Alert.alert(
-        "Error",
-        getUserFacingErrorMessage(error, "Failed to save registration.")
-      );
+      if (error?.stage === "checkout") {
+        Alert.alert(
+          "Payment cancelled",
+          "Your ₹199 deposit was not charged and no Daily Milk registration was created."
+        );
+      } else if (error?.stage === "verify") {
+        Alert.alert(
+          "Payment received",
+          "Your payment was received. Registration confirmation can take a moment. Refresh Daily Milk to check; if it still does not appear, contact support.",
+          [
+            { text: "Later", style: "cancel" },
+            {
+              text: "Refresh",
+              onPress: () => {
+                if (typeof onRegistered === "function") onRegistered();
+              },
+            },
+          ]
+        );
+      } else {
+        Alert.alert(
+          "Error",
+          getUserFacingErrorMessage(
+            error,
+            "Unable to complete the security deposit payment."
+          )
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -147,13 +189,22 @@ export default function DailyMilkRegistrationForm({ userData, onRegistered }) {
           <Text className="text-cyan-200 font-bold ml-2">Use Current Location</Text>
         </TouchableOpacity>
 
+        <View className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 mb-4">
+          <Text className="text-amber-200 font-black">₹199 refundable security deposit</Text>
+          <Text className="text-amber-100/80 text-xs mt-2 leading-5">
+            This one-time deposit is charged when you register. It is not adjusted against milk bills.
+            If you request cancellation and the admin approves it, the full ₹199 is refunded manually
+            to your bank account. Monthly booking amounts are not refundable.
+          </Text>
+        </View>
+
         <TouchableOpacity
           activeOpacity={0.9}
           onPress={submit}
           className="rounded-2xl bg-cyan-500 px-4 py-4 items-center"
         >
           <Text className="text-slate-950 font-black text-base">
-            Submit Registration
+            Pay ₹199 & Register
           </Text>
         </TouchableOpacity>
       </ScrollView>

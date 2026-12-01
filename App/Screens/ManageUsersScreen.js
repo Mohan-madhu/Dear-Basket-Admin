@@ -20,6 +20,8 @@ import { Config } from "../../config";
 import { useLoading } from "../../App_Utils/Contexts/LoadingContext";
 import { API, getUserFacingErrorMessage } from "../../App_Utils/Services/APIService";
 import Storage from "../../App_Utils/Services/StorageService";
+import { DEAR_BASKET_QR_TEMPLATE_DATA_URI } from "../../App_Utils/Assets/dearBasketQrTemplate";
+import { DEAR_BASKET_QR_LOGO_DATA_URI } from "../../App_Utils/Assets/dearBasketQrLogo";
 
 const Tab = createMaterialTopTabNavigator();
 const ROLES = ["ADMIN", "PARTNER", "KITCHENPARTNER", "USER"];
@@ -406,24 +408,10 @@ export default function ManageUsersScreen() {
       .some((value) => String(value || "").toLowerCase().includes(query)));
   }, [search, users]);
 
-  const getDailyMilkRegistrationId = async (userId) => {
-    if (!userId) return "";
-    try {
-      const response = await API.GET(`DailyMilkRegistration/CheckUser/${userId}`);
-      const registrations = Array.isArray(response?.Response) ? response.Response : [];
-      const activeRegistration = registrations.find((item) => Number(item?.status) === 1);
-      return activeRegistration?.transid || activeRegistration?.dailymilkregistrationid || "";
-    } catch (error) {
-      console.warn("Daily milk registration lookup failed:", userId, error?.message || error);
-      return "";
-    }
-  };
-
-  const buildQrPdfHtml = async (selectedUsers) => {
+  const buildLegacyQrPdfHtml = async (selectedUsers) => {
     const preparedUsers = await Promise.all(
       selectedUsers.map(async (user) => {
         const qrValue = normalize(user?.transid);
-        const registrationId = await getDailyMilkRegistrationId(qrValue);
         const qrSvg = await QRCodeGenerator.toString(qrValue || "N/A", {
           type: "svg",
           width: 620,
@@ -435,23 +423,207 @@ export default function ManageUsersScreen() {
           },
         });
 
-        return {
-          user,
-          qrSvg,
-          registrationId,
-        };
+        return { user, qrSvg };
       })
     );
 
-    const pages = preparedUsers.map(({ user, qrSvg, registrationId }) => `
+    const pages = preparedUsers.map(({ user, qrSvg }) => `
       <section class="page">
-        <div class="brand">Dear Basket Customer QR</div>
-        <div class="qr-wrap">${qrSvg}</div>
+        <div class="pills top">
+          <span class="pill green"></span>
+          <span class="pill pink"></span>
+          <span class="pill yellow"></span>
+        </div>
+        <img class="logo" src="${DEAR_BASKET_QR_LOGO_DATA_URI}" alt="Dear Basket" />
+        <div class="brand">
+          <span class="brand-green">Dear</span>
+          <span class="brand-pink">Basket</span>
+          <span class="brand-yellow">Family</span>
+        </div>
+        <div class="qr-wrap">
+          <div class="qr-code">${qrSvg}</div>
+        </div>
         <div class="details">
           <div class="name">${escapeHtml(user?.name || "Unnamed User")}</div>
-          <div class="row"><span>Customer ID</span><strong>${escapeHtml(user?.transid || "N/A")}</strong></div>
-          <div class="row"><span>Phone Number</span><strong>${escapeHtml(user?.mobile || "N/A")}</strong></div>
-          <div class="row"><span>Daily Milk Registration ID</span><strong>${escapeHtml(registrationId || "Not subscribed")}</strong></div>
+          <div class="row"><span>Customer ID</span><strong class="pink">${escapeHtml(user?.transid || "N/A")}</strong></div>
+          <div class="row"><span>Phone Number</span><strong class="yellow">${escapeHtml(user?.mobile || "N/A")}</strong></div>
+        </div>
+        <div class="pills bottom">
+          <span class="pill green"></span>
+          <span class="pill pink"></span>
+          <span class="pill yellow"></span>
+        </div>
+        <div class="footer">Scan this QR code to identify the customer.</div>
+      </section>
+    `).join("");
+
+    return `
+      <!doctype html>
+      <html>
+        <head>
+          <meta charset="utf-8" />
+          <style>
+            @page { size: A4; margin: 0; }
+            * { box-sizing: border-box; }
+            html, body {
+              margin: 0;
+              padding: 0;
+              background: #FFFDF8;
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
+            }
+            body {
+              font-family: Arial, Helvetica, sans-serif;
+              color: #111827;
+            }
+            .page {
+              width: 210mm;
+              height: 297mm;
+              padding: 14mm 16mm;
+              background: #FFFDF8;
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              page-break-after: always;
+              overflow: hidden;
+            }
+            .page:last-child { page-break-after: auto; }
+            .pills {
+              display: flex;
+              justify-content: center;
+              gap: 5mm;
+              width: 100%;
+              flex: 0 0 auto;
+            }
+            .pills.top { margin-bottom: 7mm; }
+            .pills.bottom { margin-top: 7mm; }
+            .pill {
+              width: 38mm;
+              height: 6mm;
+              border-radius: 3mm;
+              display: block;
+            }
+            .pill.green { background: #21A346; }
+            .pill.pink { background: #E81D62; }
+            .pill.yellow { background: #F4C300; }
+            .logo {
+              width: 38mm;
+              height: 38mm;
+              display: block;
+              flex: 0 0 auto;
+            }
+            .brand {
+              margin-top: 3mm;
+              font-size: 30pt;
+              line-height: 1.05;
+              font-weight: 800;
+              letter-spacing: 0.3mm;
+              text-align: center;
+              white-space: nowrap;
+              flex: 0 0 auto;
+            }
+            .brand-green { color: #21A346; }
+            .brand-pink { color: #E81D62; }
+            .brand-yellow { color: #F4C300; }
+            .qr-wrap {
+              width: 124mm;
+              height: 120mm;
+              margin-top: 4mm;
+              border: 0.8mm solid #21A346;
+              border-radius: 7mm;
+              background: #FFFFFF;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              padding: 7mm;
+              flex: 0 0 auto;
+            }
+            .qr-code {
+              width: 106mm;
+              height: 106mm;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+            }
+            .qr-code svg {
+              width: 106mm;
+              height: 106mm;
+              display: block;
+            }
+            .details {
+              width: 170mm;
+              margin-top: 8mm;
+              background: #F8F9FB;
+              border: 0.3mm solid #E5E7EB;
+              border-radius: 4mm;
+              padding: 4mm 0 2mm;
+              flex: 0 0 auto;
+            }
+            .name {
+              text-align: center;
+              color: #21A346;
+              font-size: 18pt;
+              font-weight: 800;
+              line-height: 1.2;
+              padding: 0 6mm 4mm;
+              overflow-wrap: anywhere;
+            }
+            .row {
+              display: flex;
+              justify-content: space-between;
+              gap: 6mm;
+              padding: 2.2mm 8mm;
+              font-size: 11pt;
+              line-height: 1.3;
+            }
+            .row span {
+              color: #111827;
+              font-weight: 600;
+            }
+            .row strong {
+              text-align: right;
+              font-weight: 700;
+              overflow-wrap: anywhere;
+            }
+            .row strong.pink { color: #E81D62; }
+            .row strong.yellow { color: #F4C300; }
+            .footer {
+              margin-top: 3mm;
+              text-align: center;
+              color: #E81D62;
+              font-size: 8pt;
+              line-height: 1.2;
+              flex: 0 0 auto;
+            }
+          </style>
+        </head>
+        <body>${pages}</body>
+      </html>
+    `;
+  };
+
+  const buildQrPdfHtml = async (selectedUsers) => {
+    const preparedUsers = await Promise.all(
+      selectedUsers.map(async (user) => {
+        const qrValue = normalize(user?.transid);
+        const qrSvg = await QRCodeGenerator.toString(qrValue || "N/A", {
+          type: "svg",
+          width: 700,
+          margin: 1,
+          errorCorrectionLevel: "M",
+          color: { dark: "#111827", light: "#FFFFFF" },
+        });
+        return { user, qrSvg };
+      })
+    );
+
+    const pages = preparedUsers.map(({ user, qrSvg }) => `
+      <section class="page">
+        <div class="qr-box"><div class="qr-code">${qrSvg}</div></div>
+        <div class="customer-details">
+          <div class="detail-row"><span>Name:</span><strong>${escapeHtml(user?.name || "Unnamed User")}</strong></div>
+          <div class="detail-row"><span>Customer ID:</span><strong>${escapeHtml(user?.transid || "N/A")}</strong></div>
+          <div class="detail-row"><span>Phone:</span><strong>${escapeHtml(user?.mobile || "N/A")}</strong></div>
         </div>
       </section>
     `).join("");
@@ -464,79 +636,79 @@ export default function ManageUsersScreen() {
           <style>
             @page { size: A4; margin: 0; }
             * { box-sizing: border-box; }
-            body {
+            html, body {
               margin: 0;
               padding: 0;
-              font-family: Arial, Helvetica, sans-serif;
-              color: #111827;
               background: #ffffff;
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
             }
+            body { font-family: Arial, Helvetica, sans-serif; }
             .page {
+              position: relative;
               width: 210mm;
               height: 297mm;
-              padding: 18mm 16mm;
-              display: flex;
-              flex-direction: column;
-              align-items: center;
-              justify-content: center;
+              overflow: hidden;
               page-break-after: always;
+              background: #ffffff url('${DEAR_BASKET_QR_TEMPLATE_DATA_URI}') no-repeat 0 0;
+              background-size: 100% 100%;
             }
             .page:last-child { page-break-after: auto; }
-            .brand {
-              width: 100%;
-              text-align: center;
-              color: #166534;
-              font-size: 22px;
-              font-weight: 800;
-              letter-spacing: 0.4px;
-              margin-bottom: 16mm;
-            }
-            .qr-wrap {
-              width: 170mm;
-              height: 170mm;
+            .qr-box {
+              position: absolute;
+              left: 30.48%;
+              top: 31.56%;
+              width: 39.15%;
+              height: 22.42%;
               display: flex;
               align-items: center;
               justify-content: center;
-              border: 3px solid #111827;
-              border-radius: 18px;
-              padding: 10mm;
+              background: #ffffff;
+              border: 0.8mm solid #16833a;
+              border-radius: 7mm;
             }
-            .qr-wrap svg {
-              width: 148mm;
-              height: 148mm;
+            .qr-code {
+              width: 82%;
+              height: 92%;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+            }
+            .qr-code svg {
+              width: 100%;
+              height: 100%;
               display: block;
             }
-            .details {
-              width: 170mm;
-              margin-top: 16mm;
-              border: 2px solid #E5E7EB;
-              border-radius: 16px;
-              overflow: hidden;
-            }
-            .name {
-              text-align: center;
-              font-size: 30px;
-              font-weight: 900;
-              padding: 8mm 6mm;
-              background: #F0FDF4;
-              color: #14532D;
-              border-bottom: 2px solid #DCFCE7;
-            }
-            .row {
+            .customer-details {
+              position: absolute;
+              left: 4.69%;
+              top: 81.88%;
+              width: 90.62%;
+              height: 14.53%;
+              padding: 1.2% 3.4%;
               display: flex;
+              flex-direction: column;
+              justify-content: space-around;
+              background: #ffffff;
+              border: 0.8mm solid #16833a;
+              border-radius: 6mm;
+            }
+            .detail-row {
+              min-height: 30%;
+              display: flex;
+              align-items: center;
               justify-content: space-between;
               gap: 8mm;
-              padding: 5mm 7mm;
-              font-size: 18px;
-              border-bottom: 1px solid #E5E7EB;
-            }
-            .row:last-child { border-bottom: 0; }
-            .row span {
-              color: #6B7280;
+              border-bottom: 0.35mm solid #16833a;
+              color: #071c85;
+              font-size: 13pt;
               font-weight: 700;
+              line-height: 1.15;
             }
-            .row strong {
-              color: #111827;
+            .detail-row:last-child { border-bottom: 0; }
+            .detail-row span { flex: 0 0 32%; }
+            .detail-row strong {
+              flex: 1;
               text-align: right;
               overflow-wrap: anywhere;
             }

@@ -110,6 +110,16 @@ export default function ApplicationDetails({ route, navigation }) {
     }
   };
 
+  const toLocalYMD = (date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  const lastDayOfMonth = (year, month) =>
+    toLocalYMD(new Date(Number(year), Number(month), 0));
+
 
 const isBenefitsActiveToday = (data) => {
   if (!data?.benefitsstartdate || !data?.benefitsenddate) return false;
@@ -200,7 +210,8 @@ const isBenefitsActiveToday = (data) => {
                 applicationstatus: 1,
                 approveddate: new Date().toISOString(),
                 isbenefitsactive: true,
-                benefitsstartdate: new Date().toISOString().split('T')[0],
+                benefitsstartdate: toLocalYMD(new Date()),
+                benefitsenddate: lastDayOfMonth(endYear, endMonth),
                 lcm: userData.name
               });
 

@@ -3,11 +3,30 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 var BASE_URL = Config.API_URL;
 var DEAR_KITCHEN_BASE_URL = Config.DEAR_KITCHEN_API_URL;
- //BASE_URL = "http://192.168.73.97/API/DearBasket";
-//BASE_URL = "http://192.168.1.4rrrr/API/DearBasket";
+ //BASE_URL = "http://192.168.73.97/API/DEARBASKET";
+//BASE_URL = "http://192.168.1.4rrrr/API/DEARBASKET";
 
-const headers = {
+const BASE_HEADERS = {
   Accept: "application/json",
+};
+const AUTH_TOKEN_KEY = "ACCESS_TOKEN";
+
+const readAccessToken = async () => {
+  const raw = await AsyncStorage.getItem(AUTH_TOKEN_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch (_) {
+    return raw;
+  }
+};
+
+const buildHeaders = async () => {
+  const token = await readAccessToken();
+  return {
+    ...BASE_HEADERS,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
 };
 
 const API_CACHE_PREFIX = "api_get_cache:";
@@ -19,6 +38,9 @@ const CACHE_BYPASS_PATTERNS = [
   /DailyMilkProducts/i,
   /DailyMilkStatus\/Dashboard/i,
   /DailyMilkStatus\/DailyMilkAccountsDashboard/i,
+  /DailyMilkRegistration\/CheckUserForRegistration/i,
+  /DailyMilkRegistration\/cancellation-/i,
+  /DailyMilkBooking\/UserBookings/i,
   /DearKitchen\/Orders/i,
 ];
 const cacheListeners = new Set();
@@ -198,7 +220,9 @@ const fetchWithTimeout = async (url, options, timeout = 60000) => {
     }
 
     if (!response.ok) {
-      console.log(data);
+      if (response.status === 401) {
+        await AsyncStorage.removeItem(AUTH_TOKEN_KEY);
+      }
       throw new Error(
         data.Message ||
           data.message ||
@@ -219,15 +243,17 @@ const fetchWithTimeout = async (url, options, timeout = 60000) => {
 };
 
 const apiRequest = async (endpoint, method = "GET", body = null) => {
-  const options = { method, headers };
+  const options = { method, headers: await buildHeaders() };
 
   if (body) {
     options.body = JSON.stringify(body);
-    options.headers["Content-Type"] = "application/json";
+    options.headers = { ...options.headers, "Content-Type": "application/json" };
   }
 
   try {
-    console.log("Endpoint : ",`${BASE_URL}/${endpoint}`, options)
+    // Never log request options: POST bodies can contain passwords, tokens,
+    // addresses, or payment data.
+    if (__DEV__) console.log("Endpoint : ", `${BASE_URL}/${endpoint}`, method);
     return await fetchWithTimeout(`${BASE_URL}/${endpoint}`, options, 15000);
 
   } catch (error) {
@@ -289,11 +315,11 @@ const freshApiGetRequest = async (baseUrl, endpoint, requestFn) => {
 };
 
 const kitchenApiRequest = async (endpoint, method = "GET", body = null) => {
-  const options = { method, headers: { ...headers } };
+  const options = { method, headers: await buildHeaders() };
 
   if (body) {
     options.body = JSON.stringify(body);
-    options.headers["Content-Type"] = "application/json";
+    options.headers = { ...options.headers, "Content-Type": "application/json" };
   }
 
   try {
@@ -336,8 +362,8 @@ const uploadFile = async (endpoint, file, extraData = {}) => {
     method: "POST",
     body: formData,
     headers: {
-      Accept: "application/json",
-      // ⚠️ Do NOT set "Content-Type" manually; let the browser handle it
+      ...(await buildHeaders()),
+      // ⚠️ Do NOT set "Content-Type" manually; let the client set the multipart boundary.
     },
   };
 

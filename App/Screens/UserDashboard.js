@@ -1,11 +1,15 @@
 import React, { use, useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, Alert } from "react-native";
+import { useDispatch } from "react-redux";
 import Storage from "../../App_Utils/Services/StorageService";
+import { clearCart } from "../Redux/CartReducer";
+import { clearFavorites } from "../Redux/FavouriteReducer";
 import { Ionicons } from "@expo/vector-icons";
 import { API } from "../../App_Utils/Services/APIService";
 import { resetToLogin } from "../../App_Utils/Services/AuthNavigationService";
 
 export default function UserDashboard({ navigation }) {
+  const dispatch = useDispatch();
   const [ROLE, setROLE] = useState(null);
   const [userID, setUserID] = useState(null);
   const [userName, setUserName] = useState("");
@@ -22,22 +26,20 @@ export default function UserDashboard({ navigation }) {
   };
 
   const handlePregnancyApplication = async () => {
-    if (!userID) {
-      await getRole()
-    }
-
-    const res = await API.GET(`PregnancyApplication/check-is-user-booked/${userID}`);
-    console.log("User ID:", `PregnancyApplication/check-is-user-booked/${userID}`);
-    console.log("Check Booking Response:", res.Response.length);
-
-    if(res.Response.length > 0) {
-      navigation.navigate("PregnancyApplications");
-    } else {
-      Alert.alert(
-        "No Booking Found",
-        "You need to have a Active Daily Milk Booking to apply for pregnancy benefits. Please contact support for assistance.",
-        [{ text: "OK" }]
-      );
+    try {
+      const data = await Storage.getData("DATA");
+      const resolvedUserId = userID || data?.transid || (await Storage.getData("USERID"));
+      if (!resolvedUserId) {
+        Alert.alert("Login required", "Please log in again before applying for pregnancy benefits.");
+        return;
+      }
+      const res = await API.GET(`PregnancyApplication/check-is-user-booked/${encodeURIComponent(resolvedUserId)}`);
+      const bookings = Array.isArray(res?.Response) ? res.Response : [];
+      if (bookings.length > 0) navigation.navigate("PregnancyApplications");
+      else Alert.alert("No Booking Found", "You need to have an active Daily Milk Booking to apply for pregnancy benefits.", [{ text: "OK" }]);
+    } catch (error) {
+      console.error("Pregnancy application lookup failed:", error);
+      Alert.alert("Unable to check booking", "Please try again.", [{ text: "OK" }]);
     }
     //navigation.navigate("PregnancyApplications")
   };
@@ -128,7 +130,13 @@ export default function UserDashboard({ navigation }) {
           await Storage.removeData("USER");
           await Storage.removeData("ROLE");
           await Storage.removeData("DATA");
-          resetToLogin(navigation);
+           await Storage.removeData("ACCESS_TOKEN");
+           await Storage.removeData("USERID");
+           await Storage.removeData("favorites");
+           await Storage.removeData("cart");
+           dispatch(clearCart());
+           dispatch(clearFavorites());
+           resetToLogin(navigation);
         }}
         className="mt-8"
       >

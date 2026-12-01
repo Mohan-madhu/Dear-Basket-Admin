@@ -100,10 +100,10 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
     const [isConfirmButtonVisible, setisConfirmButtonVisible] = useState(true);
     const navigation = useNavigation();
     // ──────────────────────────────────────────────────────────
-    // T+2 CALCULATION LOGIC
+    // Enforce the three-day lead time shown by the booking rules.
     // ──────────────────────────────────────────────────────────
     const TODAY = new Date();
-    // Safe date is Today + 2 days
+    // Safe date is Today + 3 days.
     const SAFE_DATE = new Date();
     if (!isrenewal) {
         SAFE_DATE.setDate(TODAY.getDate() + 3);
@@ -273,7 +273,7 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
         if (!selYear) return MONTHS;
         const sYear = parseInt(selYear, 10);
         if (sYear === MIN_YEAR) {
-            // Filter months to show only current month (if T+2 is in it) or future months
+            // Filter months to show only the month containing the safe date or later.
             return MONTHS.filter(m => m.value === "" || parseInt(m.value, 10) >= MIN_MONTH);
         }
         return MONTHS;
@@ -286,7 +286,7 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
         const sMonth = parseInt(selMonth, 10);
         const sYear = parseInt(selYear, 10);
 
-        // Filter days to start from T+2 if the selected month/year match the T+2 date
+        // Filter days to start from the safe date when the selected month/year match it.
         if (sYear === MIN_YEAR && sMonth === MIN_MONTH) {
             return days.filter(d => d >= MIN_DAY);
         }
@@ -328,7 +328,9 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
             const USERID = await Storage.getData("USERID");
             const dateString = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
             const startdate = new Date(Number(year), Number(month) - 1, Number(day));
-            const enddate = new Date(Number(year), Number(month), 0);
+            // A 30-day booking is exactly 30 calendar days inclusive.
+            const enddate = new Date(startdate);
+            enddate.setDate(enddate.getDate() + 29);
             if (isNaN(startdate.getTime()) || isNaN(enddate.getTime())) {
                 Alert.alert("Error", "Invalid booking date selected.");
                 return;

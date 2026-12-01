@@ -130,6 +130,36 @@ router.post('/', async (req, res, next) => {
     }
 
     await poolConnect;
+    const existingDetailResult = await pool.request()
+      .input('existing_detail_id', sql.VarChar(sql.MAX), productorderdetailsid)
+      .query('SELECT TOP 1 * FROM dbo.tbl_product_order_details WHERE productorderdetailsid = @existing_detail_id;');
+    if (existingDetailResult.recordset?.[0]) {
+      return res.status(200).json({
+        message: 'Order detail already exists.',
+        orderDetail: existingDetailResult.recordset[0],
+        idempotent: true,
+      });
+    }
+    if (!variantid) {
+      return res.status(400).json({ message: 'A product variant is required.' });
+    }
+    const variantResult = await pool.request()
+      .input('variantid_lookup', sql.UniqueIdentifier, variantid)
+      .query(`
+        SELECT TOP 1 sellingprice, baseprice, discountpercentage
+        FROM dbo.tbl_productvariants
+        WHERE variantid = @variantid_lookup AND isactive = 1;
+      `);
+    const serverVariant = variantResult.recordset?.[0];
+    if (!serverVariant) {
+      return res.status(400).json({ message: 'The selected product variant is unavailable.' });
+    }
+    const serverPrice = Number(serverVariant.sellingprice);
+    const serverBasePrice = Number(serverVariant.baseprice);
+    const serverDiscount = Number(serverVariant.discountpercentage);
+    if (!Number.isFinite(serverPrice) || serverPrice < 0) {
+      return res.status(400).json({ message: 'The selected product variant has an invalid price.' });
+    }
     const result = await pool.request()
       .input('productorderdetailsid', sql.VarChar(sql.MAX), productorderdetailsid)
       .input('productorderid', sql.VarChar(sql.MAX), productorderid)
@@ -151,9 +181,9 @@ router.post('/', async (req, res, next) => {
       .input('imageurl', sql.NVarChar(500), imageurl || null)
       .input('variantid', sql.UniqueIdentifier, variantid || null)
       .input('variantname', sql.NVarChar(255), variantname || null)
-      .input('price', sql.Decimal(10,2), price || null)
-      .input('baseprice', sql.Decimal(10,2), baseprice || null)
-      .input('discount', sql.Decimal(5,2), discount || null)
+      .input('price', sql.Decimal(10,2), serverPrice)
+      .input('baseprice', sql.Decimal(10,2), Number.isFinite(serverBasePrice) ? serverBasePrice : null)
+      .input('discount', sql.Decimal(5,2), Number.isFinite(serverDiscount) ? serverDiscount : null)
       .input('quantity', sql.Int, quantity || 0)
       .input('orderquantity', sql.Int, orderquantity)
       .input('rcu', sql.VarChar(sql.MAX), rcu)
@@ -228,7 +258,20 @@ router.post('/bulk', async (req, res, next) => {
           quantity,
           orderquantity,
           rcu
-        } = detail;
+          } = detail;
+
+        if (!variantid) throw new Error('A product variant is required.');
+        const variantResult = await transaction.request()
+          .input('variantid_lookup', sql.UniqueIdentifier, variantid)
+          .query(`
+            SELECT TOP 1 sellingprice, baseprice, discountpercentage
+            FROM dbo.tbl_productvariants
+            WHERE variantid = @variantid_lookup AND isactive = 1;
+          `);
+        const serverVariant = variantResult.recordset?.[0];
+        if (!serverVariant) throw new Error('The selected product variant is unavailable.');
+        const serverPrice = Number(serverVariant.sellingprice);
+        if (!Number.isFinite(serverPrice) || serverPrice < 0) throw new Error('The selected product variant has an invalid price.');
 
         const result = await transaction.request()
           .input('productorderdetailsid', sql.VarChar(sql.MAX), productorderdetailsid)
@@ -251,9 +294,9 @@ router.post('/bulk', async (req, res, next) => {
           .input('imageurl', sql.NVarChar(500), imageurl || null)
           .input('variantid', sql.UniqueIdentifier, variantid || null)
           .input('variantname', sql.NVarChar(255), variantname || null)
-          .input('price', sql.Decimal(10,2), price || null)
-          .input('baseprice', sql.Decimal(10,2), baseprice || null)
-          .input('discount', sql.Decimal(5,2), discount || null)
+          .input('price', sql.Decimal(10,2), serverPrice)
+          .input('baseprice', sql.Decimal(10,2), Number(serverVariant.baseprice) || null)
+          .input('discount', sql.Decimal(5,2), Number(serverVariant.discountpercentage) || null)
           .input('quantity', sql.Int, quantity || 0)
           .input('orderquantity', sql.Int, orderquantity)
           .input('rcu', sql.VarChar(sql.MAX), rcu)

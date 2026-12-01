@@ -1,9 +1,9 @@
-// routes/API/DearBasket/Login.js
+// routes/API/DEARBASKET/Login.js
 const express = require('express');
 const router = express.Router();
 const { pool, poolConnect, sql } = require('../../config/db_dearbasket');
 
-// POST /API/DearBasket/Login
+// POST /API/DEARBASKET/Login
 router.post('/', async (req, res, next) => {
   try {
     const { username, password } = req.body;
@@ -28,7 +28,8 @@ router.post('/', async (req, res, next) => {
     const result = await request.execute('sp_login');
 
     // grab result‐set and outputs
-    const responseTable = result.recordset || []; // <--- CHANGE IS HERE
+    const responseTable = result.recordset || [];
+    const safeResponse = responseTable.map(({ password, passwordhash, password_hash, ...account }) => account);
     const sts = result.output.sts;
     const msg = result.output.msg;
 
@@ -36,9 +37,9 @@ router.post('/', async (req, res, next) => {
     res.json({
       Status:          sts,
       Message:         msg,
-      Response:        responseTable.length ? responseTable : [],
+      Response:        safeResponse,
       ResponseCode:    '200',
-      RequestReceived: req.body
+      RequestReceived: { username }
     });
   } catch (err) {
     next(err);

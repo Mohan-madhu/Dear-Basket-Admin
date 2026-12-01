@@ -5,7 +5,6 @@ import {
   Text,
   TextInput,
   Pressable,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -38,7 +37,9 @@ const Signup = () => {
   const [fullname, setFullname] = useState("");
   const [mobile, setMobile] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+  const [isConfirmPasswordVisible, setIsConfirmPasswordVisible] = useState(false);
   const usertype = "USER";
 
   // header squash on scroll
@@ -73,6 +74,8 @@ const Signup = () => {
     if (mobile.length < 10) return Toaster.errortop("Valid mobile number is required"), false;
     if (!password.trim()) return Toaster.errortop("Password is required"), false;
     if (password.length < 6) return Toaster.errortop("Password must be at least 6 characters"), false;
+    if (!confirmPassword.trim()) return Toaster.errortop("Please confirm your password"), false;
+    if (password !== confirmPassword) return Toaster.errortop("Passwords do not match"), false;
     return true;
   };
 
@@ -99,11 +102,8 @@ const Signup = () => {
       const res = await API.POST("UserSignUp", payload);
 
       if (res?.Message === "User inserted successfully.") {
-        Alert.alert(
-          "User Created 🎉",
-          `Username: ${mobile}\nPassword: ${password}`,
-          [{ text: "OK", onPress: () => nav.goBack() }]
-        );
+        Toaster.successtop("User created successfully");
+        nav.goBack();
       } else {
         Toaster.errortop(res?.Message || "Failed to create user");
       }
@@ -246,6 +246,34 @@ const Signup = () => {
             <Text className="text-slate-500 text-xs mt-2">
               Must be at least 6 characters
             </Text>
+          </View>
+
+          {/* Confirm Password */}
+          <View className="mb-2">
+            <View className="flex-row items-center mb-2">
+              <Text className="text-slate-300 text-sm font-medium">
+                Confirm Password
+              </Text>
+              <Text className="text-red-400 ml-1">*</Text>
+            </View>
+            <View className="flex-row items-center bg-slate-800/50 rounded-xl border border-slate-700/70 px-4 h-14">
+              <Ionicons name="lock-closed-outline" size={20} color="#94a3b8" style={{ marginRight: 10 }} />
+              <TextInput
+                placeholder="Re-enter your password"
+                placeholderTextColor="#94a3b8"
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                secureTextEntry={!isConfirmPasswordVisible}
+                className="flex-1 text-white text-base"
+              />
+              <Pressable onPress={() => setIsConfirmPasswordVisible(!isConfirmPasswordVisible)}>
+                <Ionicons
+                  name={isConfirmPasswordVisible ? "eye-off-outline" : "eye-outline"}
+                  size={20}
+                  color="#94a3b8"
+                />
+              </Pressable>
+            </View>
           </View>
         </Animated.View>
 

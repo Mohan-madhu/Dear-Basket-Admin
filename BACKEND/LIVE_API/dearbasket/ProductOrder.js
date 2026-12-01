@@ -2,6 +2,28 @@ const express = require('express');
 const router = express.Router();
 const { pool, poolConnect, sql } = require('../../config/db_dearbasket');
 
+const SERVER_DELIVERY_CHARGE = Number(process.env.ORDER_DELIVERY_CHARGE || 20);
+const SERVER_TAX_PERCENTAGE = Number(process.env.ORDER_TAX_PERCENTAGE || 0);
+const isAdminRequest = (req) => String(req.auth?.role || '').toUpperCase() === 'ADMIN';
+
+const ensureOrderOwner = (req, userid) =>
+  isAdminRequest(req) || String(req.auth?.userId || '') === String(userid || '')
+    ? null
+    : { status: 403, message: 'You can only access your own order.' };
+
+const normalizeOrderStatus = (value) => String(value || '').trim().toLowerCase();
+const canTransitionOrder = (from, to) => {
+  const current = normalizeOrderStatus(from);
+  const target = normalizeOrderStatus(to);
+  if (current === target) return true;
+  if (target === 'confirmed') return current === 'pending' || current.startsWith('order placed');
+  if (target === 'packed') return current === 'confirmed';
+  if (target === 'out for delivery') return current === 'packed';
+  if (target === 'delivered') return current === 'out for delivery';
+  if (target === 'cancelled') return !['delivered', 'cancelled'].includes(current);
+  return false;
+};
+
 // GET all Product Orders
 router.get('/', async (req, res, next) => {
   try {
@@ -489,7 +511,36 @@ router.get('/all-combined/user/:userid', async (req, res, next) => {
       .input('KitchenId', sql.VarChar(64), kitchenId)
       .execute('dbo.usp_get_all_orders_combined_all3');
 
-    res.json({ Response: result.recordset || [] });
+    // Subscription bookings are not part of the combined order procedure;
+    // expose them in the same order-history shape for customer history.
+    const bookings = await pool.request()
+      .input('userid', sql.VarChar(64), userid)
+      .query(`
+        SELECT transid, userid, productname, price, quantity,
+               bookingstartdate, bookingenddate, payment_status,
+               totalamount, paidamount, rcm, status
+        FROM dbo.tbl_dailymilkbooking
+        WHERE userid = @userid
+        ORDER BY rcm DESC;
+      `);
+    const subscriptionOrders = (bookings.recordset || []).map((booking) => ({
+      productorderid: booking.transid,
+      userid: booking.userid,
+      productname: booking.productname,
+      itemtotal: booking.totalamount ?? booking.price,
+      totalamount: booking.totalamount ?? booking.price,
+      quantity: booking.quantity,
+      ordertime: booking.rcm,
+      rcm: booking.rcm,
+      orderstatus: booking.status === 1 ? 'Active' : 'Subscription',
+      paymentstatus: booking.payment_status,
+      isdailymilkuser: 1,
+      order_type: 'dailymilk_subscription',
+      bookingstartdate: booking.bookingstartdate,
+      bookingenddate: booking.bookingenddate,
+    }));
+
+    res.json({ Response: [...(result.recordset || []), ...subscriptionOrders] });
   } catch (err) {
     next(err);
   }
@@ -598,6 +649,10 @@ router.get('/:orderid', async (req, res, next) => {
     const result = await pool.request()
       .input('productorderid', sql.VarChar(sql.MAX), req.params.orderid)
       .query('SELECT * FROM tbl_product_orders WHERE productorderid = @productorderid;');
+    if (result.recordset.length > 0) {
+      const denial = ensureOrderOwner(req, result.recordset[0].userid);
+      if (denial) return res.status(denial.status).json({ message: denial.message });
+    }
     res.json({ Response: result.recordset });
   } catch (err) {
     next(err);
@@ -647,6 +702,10 @@ router.get('/user/:userid', async (req, res, next) => {
     const request = pool.request();
 
     const userid = String(req.params.userid || '').trim();
+    const partnerid = String(req.query.partnerid || req.auth?.userId || '').trim();
+    if (!partnerid) {
+      return res.status(400).json({ message: 'Partner scope is required.' });
+    }
 
     // Run both queries in parallel
     const [dailyMilkResult, ordersResult] = await Promise.all([
@@ -664,6 +723,7 @@ router.get('/user/:userid', async (req, res, next) => {
     // 🔥 FILTER BY USERID
     combined = combined.filter(item =>
       String(item.userid).toLowerCase() === userid.toLowerCase() &&
+      String(item.mappedpartnerid || '').toLowerCase() === partnerid.toLowerCase() &&
       item.orderoutofdelivery === 1 &&
       (item.orderdelivered === null || item.orderdelivered === 0)
     );
@@ -842,6 +902,8 @@ router.get('/complete/:orderid', async (req, res, next) => {
     if (orderResult.recordset.length === 0) {
       return res.status(404).json({ message: 'Order not found.' });
     }
+    const denial = ensureOrderOwner(req, orderResult.recordset[0].userid);
+    if (denial) return res.status(denial.status).json({ message: denial.message });
 
     // Get order details
     const detailsResult = await pool.request()
@@ -896,6 +958,8 @@ router.post('/demo-daily-milk', async (req, res, next) => {
       orderplaced,
       orderplacedby,
       orderdata,
+      paymentmode,
+      paymentstatus,
       rcu
     } = req.body;
 
@@ -940,17 +1004,21 @@ router.post('/demo-daily-milk', async (req, res, next) => {
       .input('orderplaced', sql.Int, orderplaced || 1)
       .input('orderplacedby', sql.VarChar(sql.MAX), orderplacedby || null)
       .input('orderdata', sql.VarChar(sql.MAX), orderdata || null)
+      .input('paymentmode', sql.VarChar(30), paymentmode || 'COD')
+      .input('paymentstatus', sql.VarChar(30), paymentstatus || 'Pending')
       .input('rcu', sql.VarChar(sql.MAX), rcu)
       .query(`
         INSERT INTO tbl_product_orders
           (productorderid, userid, name, isdailymilkuser, mappedpartnerid, itemtotal, 
            deliverycharge, tax, deliveryaddress, deliverycity, deliverystate, deliverypincode,
-           latitude, longitude, orderstatus, orderplaced, orderplacedby, rcu, orderdata)
+           latitude, longitude, orderstatus, orderplaced, orderplacedby, rcu, orderdata,
+           paymentmode, paymentstatus)
         OUTPUT INSERTED.*
         VALUES
           (@productorderid, @userid, @name, @isdailymilkuser, @mappedpartnerid, @itemtotal,
            @deliverycharge, @tax, @deliveryaddress, @deliverycity, @deliverystate, @deliverypincode,
-           @latitude, @longitude, @orderstatus, @orderplaced, @orderplacedby, @rcu, @orderdata);
+           @latitude, @longitude, @orderstatus, @orderplaced, @orderplacedby, @rcu, @orderdata,
+           @paymentmode, @paymentstatus);
       `);
 
     res.status(201).json({
@@ -986,6 +1054,8 @@ router.post('/', async (req, res, next) => {
       orderplaced,
       orderplacedby,
       orderdata,
+      paymentmode,
+      paymentstatus,
       rcu
     } = req.body;
 
@@ -996,56 +1066,118 @@ router.post('/', async (req, res, next) => {
       });
     }
 
+    const authenticatedUserId = String(req.auth?.userId || '').trim();
+    const requestedUserId = String(userid).trim();
+    const isAdmin = String(req.auth?.role || '').toUpperCase() === 'ADMIN';
+    if (!authenticatedUserId || (!isAdmin && requestedUserId !== authenticatedUserId)) {
+      return res.status(403).json({ message: 'You can only create orders for your authenticated account.' });
+    }
+
     await poolConnect;
-
-
-
-    const res_address = await pool.request()
-      .input('deliveryaddress', sql.VarChar(sql.MAX), deliveryaddress || null)
-      .input('deliverycity', sql.VarChar(sql.MAX), deliverycity || null)
-      .input('deliverystate', sql.VarChar(sql.MAX), deliverystate || null)
-      .input('deliverypincode', sql.VarChar(sql.MAX), deliverypincode || null)
-      .input('latitude', sql.VarChar(sql.MAX), latitude || null)
-      .input('longitude', sql.VarChar(sql.MAX), longitude || null)
-      .input('transid', sql.VarChar(sql.MAX), userid || null)
-      .input('luu', sql.VarChar(sql.MAX), userid || null)
+    const existingOrderResult = await pool.request()
+      .input('existing_productorderid', sql.VarChar(sql.MAX), productorderid)
+      .query('SELECT TOP 1 * FROM dbo.tbl_product_orders WHERE productorderid = @existing_productorderid;');
+    const existingOrder = existingOrderResult.recordset?.[0];
+    if (existingOrder) {
+      if (!isAdmin && String(existingOrder.userid) !== requestedUserId) {
+        return res.status(409).json({ message: 'This order identifier is already used by another account.' });
+      }
+      return res.status(200).json({
+        message: 'Product order already exists.',
+        order: existingOrder,
+        idempotent: true,
+      });
+    }
+    const customerResult = await pool.request()
+      .input('userid', sql.VarChar(sql.MAX), requestedUserId)
       .query(`
-        update tbl_user set latitude=@latitude,longitude=@longitude,deliveryaddress=@deliveryaddress,deliverycity=@deliverycity,deliverystate=@deliverystate,deliverypincode=@deliverypincode
-        ,luu=@luu, lum = DATEADD(MINUTE, 330, GETUTCDATE()) where transid = @transid
-        `);
+        SELECT TOP 1 name, deliveryaddress, deliverycity, deliverystate,
+          deliverypincode, latitude, longitude
+        FROM dbo.tbl_user
+        WHERE transid = @userid AND ISNULL(status, 1) = 1;
+      `);
+    const customer = customerResult.recordset?.[0];
+    if (!customer) return res.status(404).json({ message: 'Authenticated customer account not found.' });
 
+    let requestedOrderLines;
+    try {
+      requestedOrderLines = typeof orderdata === 'string' ? JSON.parse(orderdata) : orderdata;
+    } catch (parseError) {
+      return res.status(400).json({ message: 'orderdata must be valid JSON.' });
+    }
 
+    if (!Array.isArray(requestedOrderLines) || requestedOrderLines.length === 0) {
+      return res.status(400).json({ message: 'At least one order item is required.' });
+    }
+    const normalizedOrderData = String(JSON.stringify(requestedOrderLines) || '[]');
+
+    const pricedLines = requestedOrderLines.map((line) => ({
+      variantid: String(line?.variantid || '').trim(),
+      quantity: Number(line?.orderquantity ?? line?.quantity),
+    }));
+    if (pricedLines.some((line) => !line.variantid || !Number.isFinite(line.quantity) || line.quantity <= 0)) {
+      return res.status(400).json({ message: 'Each order item must include a valid variant and quantity.' });
+    }
+
+    const priceRequest = pool.request();
+    const priceConditions = pricedLines.map((line, index) => {
+      const parameter = `variantid${index}`;
+      priceRequest.input(parameter, sql.VarChar(100), line.variantid);
+      return `TRY_CONVERT(uniqueidentifier, v.variantid) = TRY_CONVERT(uniqueidentifier, @${parameter})`;
+    });
+    const priceResult = await priceRequest.query(`
+      SELECT v.variantid, v.sellingprice
+      FROM dbo.tbl_productvariants v
+      WHERE v.isactive = 1 AND (${priceConditions.join(' OR ')});
+    `);
+    const pricesByVariant = new Map(
+      (priceResult.recordset || []).map((row) => [String(row.variantid).toLowerCase(), Number(row.sellingprice)])
+    );
+    if (pricedLines.some((line) => !pricesByVariant.has(line.variantid.toLowerCase()))) {
+      return res.status(400).json({ message: 'One or more order variants are unavailable.' });
+    }
+
+    const serverItemTotal = pricedLines.reduce(
+      (total, line) => total + pricesByVariant.get(line.variantid.toLowerCase()) * line.quantity,
+      0
+    );
+    const serverDeliveryCharge = SERVER_DELIVERY_CHARGE;
+    const serverTax = serverItemTotal * (SERVER_TAX_PERCENTAGE / 100);
 
     const result = await pool.request()
       .input('productorderid', sql.VarChar(sql.MAX), productorderid)
-      .input('userid', sql.VarChar(sql.MAX), userid)
-      .input('name', sql.VarChar(sql.MAX), name || null)
+      .input('userid', sql.VarChar(sql.MAX), requestedUserId)
+      .input('name', sql.VarChar(sql.MAX), customer.name)
       .input('isdailymilkuser', sql.Int, isdailymilkuser || 0)
       .input('mappedpartnerid', sql.VarChar(sql.MAX), mappedpartnerid || null)
-      .input('itemtotal', sql.Float, itemtotal || 0)
-      .input('deliverycharge', sql.Float, deliverycharge || 0)
-      .input('tax', sql.Float, tax || 0)
-      .input('deliveryaddress', sql.VarChar(sql.MAX), deliveryaddress || null)
-      .input('deliverycity', sql.VarChar(sql.MAX), deliverycity || null)
-      .input('deliverystate', sql.VarChar(sql.MAX), deliverystate || null)
-      .input('deliverypincode', sql.VarChar(sql.MAX), deliverypincode || null)
-      .input('latitude', sql.VarChar(sql.MAX), latitude || null)
-      .input('longitude', sql.VarChar(sql.MAX), longitude || null)
-      .input('orderstatus', sql.VarChar(sql.MAX), orderstatus || 'Pending')
+      .input('itemtotal', sql.Float, serverItemTotal)
+      .input('deliverycharge', sql.Float, serverDeliveryCharge)
+      .input('tax', sql.Float, serverTax)
+      .input('deliveryaddress', sql.VarChar(sql.MAX), customer.deliveryaddress || null)
+      .input('deliverycity', sql.VarChar(sql.MAX), customer.deliverycity || null)
+      .input('deliverystate', sql.VarChar(sql.MAX), customer.deliverystate || null)
+      .input('deliverypincode', sql.VarChar(sql.MAX), customer.deliverypincode || null)
+      .input('latitude', sql.VarChar(sql.MAX), customer.latitude || null)
+      .input('longitude', sql.VarChar(sql.MAX), customer.longitude || null)
+      .input('orderstatus', sql.VarChar(sql.MAX), 'Order Placed')
       .input('orderplaced', sql.Int, orderplaced || 1)
       .input('orderplacedby', sql.VarChar(sql.MAX), orderplacedby || null)
-      .input('orderdata', sql.VarChar(sql.MAX), orderdata || null)
+      .input('orderdata', sql.NVarChar(sql.MAX), normalizedOrderData)
+      .input('paymentmode', sql.VarChar(30), paymentmode || 'COD')
+      .input('paymentstatus', sql.VarChar(30), paymentstatus || 'Pending')
       .input('rcu', sql.VarChar(sql.MAX), rcu)
       .query(`
         INSERT INTO tbl_product_orders
           (productorderid, userid, name, isdailymilkuser, mappedpartnerid, itemtotal, 
            deliverycharge, tax, deliveryaddress, deliverycity, deliverystate, deliverypincode,
-           latitude, longitude, orderstatus, orderplaced, orderplacedby, rcu, orderdata)
+           latitude, longitude, orderstatus, orderplaced, orderplacedby, rcu, orderdata,
+           paymentmode, paymentstatus)
         OUTPUT INSERTED.*
         VALUES
           (@productorderid, @userid, @name, @isdailymilkuser, @mappedpartnerid, @itemtotal,
            @deliverycharge, @tax, @deliveryaddress, @deliverycity, @deliverystate, @deliverypincode,
-           @latitude, @longitude, @orderstatus, @orderplaced, @orderplacedby, @rcu, @orderdata);
+           @latitude, @longitude, @orderstatus, @orderplaced, @orderplacedby, @rcu, @orderdata,
+           @paymentmode, @paymentstatus);
       `);
 
     res.status(201).json({
@@ -1071,6 +1203,17 @@ router.put('/status', async (req, res, next) => {
     }
 
     await poolConnect;
+    const currentResult = await pool.request()
+      .input('productorderid', sql.VarChar(sql.MAX), productorderid)
+      .query('SELECT TOP 1 orderstatus FROM dbo.tbl_product_orders WHERE productorderid = @productorderid;');
+    const currentStatus = currentResult.recordset?.[0]?.orderstatus;
+    if (!currentStatus) return res.status(404).json({ message: 'Order not found.' });
+    if (!canTransitionOrder(currentStatus, orderstatus)) {
+      return res.status(409).json({
+        message: `Invalid order status transition from ${currentStatus} to ${orderstatus}.`,
+      });
+    }
+
     const result = await pool.request()
       .input('productorderid', sql.VarChar(sql.MAX), productorderid)
       .input('orderstatus', sql.VarChar(sql.MAX), orderstatus)
@@ -1078,7 +1221,8 @@ router.put('/status', async (req, res, next) => {
       .query(`
         UPDATE tbl_product_orders
         SET orderstatus = @orderstatus, luu = @luu, lum = DATEADD(MINUTE, 330, GETUTCDATE())
-        WHERE productorderid = @productorderid;
+         WHERE productorderid = @productorderid
+           AND (LOWER(orderstatus) = 'pending' OR LOWER(orderstatus) LIKE 'order placed%');
         SELECT @@ROWCOUNT AS affected;
       `);
 
@@ -1117,7 +1261,8 @@ router.put('/confirm', async (req, res, next) => {
         SET orderconfirmed = 1, orderconfirmedby = @orderconfirmedby, 
             orderconfirmedtime = DATEADD(MINUTE, 330, GETUTCDATE()), orderstatus = 'Confirmed',
             luu = @luu, lum = DATEADD(MINUTE, 330, GETUTCDATE())
-        WHERE productorderid = @productorderid;
+         WHERE productorderid = @productorderid
+            AND (LOWER(orderstatus) = 'pending' OR LOWER(orderstatus) LIKE 'order placed%');
         SELECT @@ROWCOUNT AS affected;
       `);
 
@@ -1165,7 +1310,8 @@ router.put('/pack', async (req, res, next) => {
         SET orderpacked = 1, orderpackedby = @orderpackedby, 
             orderpackedtime = DATEADD(MINUTE, 330, GETUTCDATE()), orderstatus = 'Packed',
             luu = @luu, lum = DATEADD(MINUTE, 330, GETUTCDATE())
-        WHERE productorderid = @productorderid;
+         WHERE productorderid = @productorderid
+            AND LOWER(orderstatus) = 'confirmed';
         SELECT @@ROWCOUNT AS affected;
       `);
 
@@ -1179,19 +1325,6 @@ router.put('/pack', async (req, res, next) => {
     console.error("Error packing order:", err);
     next(err);
   }
-    await poolConnect;
-    const result = await pool.request()
-      .input('productorderid', sql.VarChar(sql.MAX), productorderid)
-      .input('orderdeliveredby', sql.VarChar(sql.MAX), orderdeliveredby)
-      .input('luu', sql.VarChar(sql.MAX), luu)
-      .query(`
-        UPDATE tbl_product_orders
-        SET orderdelivered = 1, orderdeliveredby = @orderdeliveredby, 
-            orderdeliveredtime = DATEADD(MINUTE, 330, GETUTCDATE()), orderstatus = 'Delivered',
-            luu = @luu, lum = DATEADD(MINUTE, 330, GETUTCDATE())
-        WHERE productorderid = @productorderid;
-        SELECT @@ROWCOUNT AS affected;
-      `);
 });
 
 // PUT - Out for Delivery
@@ -1215,7 +1348,8 @@ router.put('/outfordelivery', async (req, res, next) => {
         SET orderoutofdelivery = 1, orderoutofdeliveryby = @orderoutofdeliveryby, 
             orderoutofdeliverytime = DATEADD(MINUTE, 330, GETUTCDATE()), orderstatus = 'Out for Delivery',
             luu = @luu, lum = DATEADD(MINUTE, 330, GETUTCDATE())
-        WHERE productorderid = @productorderid;
+         WHERE productorderid = @productorderid
+            AND LOWER(orderstatus) = 'packed';
         SELECT @@ROWCOUNT AS affected;
       `);
 
@@ -1279,7 +1413,8 @@ router.put('/deliver', async (req, res, next) => {
             orderstatus = 'Delivered',
             luu = @luu,
             lum = DATEADD(MINUTE, 330, GETUTCDATE())
-        WHERE productorderid = @productorderid;
+         WHERE productorderid = @productorderid
+           AND LOWER(orderstatus) = 'out for delivery';
 
         SELECT @@ROWCOUNT AS affected;
       `);
@@ -1296,6 +1431,112 @@ router.put('/deliver', async (req, res, next) => {
   }
 });
 
+// Shared cancel helper: marks an order cancelled and restores variant stock in
+// one transaction. Stock is restored only for paid orders because the mobile
+// client decrements stock after a successful payment; unpaid/failed orders
+// never had their stock deducted.
+async function cancelProductOrder({
+  productorderid,
+  ordercalcelledby,
+  ordercancelledreason,
+  luu,
+  successMessage = 'Order cancelled successfully.',
+}) {
+  await poolConnect;
+
+  const transaction = new sql.Transaction(pool);
+
+  try {
+    await transaction.begin();
+
+    const orderRequest = new sql.Request(transaction);
+    orderRequest.input('productorderid', sql.VarChar(sql.MAX), productorderid);
+
+    const orderResult = await orderRequest.query(`
+       SELECT ordercancelled, orderstatus, stockdeducted
+      FROM tbl_product_orders WITH (UPDLOCK, ROWLOCK)
+      WHERE productorderid = @productorderid;
+    `);
+
+    const order = orderResult.recordset?.[0];
+    if (!order) {
+      await transaction.rollback();
+      return { status: 404, message: 'Order not found.' };
+    }
+
+    if (Number(order.ordercancelled) === 1) {
+      await transaction.rollback();
+      return { status: 200, message: 'Order is already cancelled.' };
+    }
+
+    if (normalizeOrderStatus(order.orderstatus) === 'delivered') {
+      await transaction.rollback();
+      return { status: 409, message: 'Delivered orders cannot be cancelled.' };
+    }
+
+    const stockWasDeducted = Number(order.stockdeducted) === 1;
+    let restoredVariants = 0;
+
+    if (stockWasDeducted) {
+      const restoreRequest = new sql.Request(transaction);
+      restoreRequest.input('productorderid', sql.VarChar(sql.MAX), productorderid);
+      restoreRequest.input('luu', sql.VarChar(sql.MAX), luu);
+
+      const restoreResult = await restoreRequest.query(`
+        UPDATE v
+        SET v.stockquantity = ISNULL(v.stockquantity, 0) + q.quantity,
+            v.luu = @luu,
+            v.lcm = DATEADD(MINUTE, 330, GETUTCDATE())
+        FROM tbl_productvariants AS v
+        INNER JOIN (
+          SELECT variantid, SUM(CAST(orderquantity AS INT)) AS quantity
+          FROM tbl_product_order_details
+          WHERE productorderid = @productorderid
+            AND variantid IS NOT NULL
+          GROUP BY variantid
+        ) AS q ON q.variantid = TRY_CONVERT(uniqueidentifier, v.variantid)
+        WHERE q.quantity > 0;
+
+        SELECT @@ROWCOUNT AS restored;
+      `);
+
+      restoredVariants = Number(restoreResult.recordset?.[0]?.restored || 0);
+    }
+
+    const cancelRequest = new sql.Request(transaction);
+    cancelRequest.input('productorderid', sql.VarChar(sql.MAX), productorderid);
+    cancelRequest.input('ordercalcelledby', sql.VarChar(sql.MAX), ordercalcelledby);
+    cancelRequest.input('ordercancelledreason', sql.VarChar(sql.MAX), ordercancelledreason || null);
+    cancelRequest.input('luu', sql.VarChar(sql.MAX), luu);
+    cancelRequest.input('stockrestored', sql.Bit, stockWasDeducted ? 1 : 0);
+
+    await cancelRequest.query(`
+      UPDATE tbl_product_orders
+      SET ordercancelled = 1, ordercalcelledby = @ordercalcelledby,
+          ordercancelledtime = DATEADD(MINUTE, 330, GETUTCDATE()), ordercancelledreason = @ordercancelledreason,
+          orderstatus = 'Cancelled',
+          stockdeducted = CASE WHEN @stockrestored = 1 THEN 0 ELSE stockdeducted END,
+          luu = @luu, lum = DATEADD(MINUTE, 330, GETUTCDATE())
+      WHERE productorderid = @productorderid;
+    `);
+
+    await transaction.commit();
+
+    console.log(
+      `Order ${productorderid} cancelled. Stock restored for ${restoredVariants} variant(s).`
+    );
+
+    return { status: 200, message: successMessage, restoredVariants };
+  } catch (err) {
+    try {
+      await transaction.rollback();
+    } catch (rollbackError) {
+      console.error('Error rolling back cancel transaction:', rollbackError);
+    }
+    throw err;
+  }
+}
+
 // PUT - Cancel Order
 router.put('/cancel', async (req, res, next) => {
   try {
@@ -1307,26 +1548,48 @@ router.put('/cancel', async (req, res, next) => {
       });
     }
 
+    // Cancellation is allowed for an administrator or the authenticated owner
+    // of the order. Never trust userid/actor fields supplied by the client.
     await poolConnect;
-    const result = await pool.request()
+    const ownerResult = await pool.request()
       .input('productorderid', sql.VarChar(sql.MAX), productorderid)
-      .input('ordercalcelledby', sql.VarChar(sql.MAX), ordercalcelledby)
-      .input('ordercancelledreason', sql.VarChar(sql.MAX), ordercancelledreason || null)
-      .input('luu', sql.VarChar(sql.MAX), luu)
       .query(`
-        UPDATE tbl_product_orders
-        SET ordercancelled = 1, ordercalcelledby = @ordercalcelledby, 
-            ordercancelledtime = DATEADD(MINUTE, 330, GETUTCDATE()), ordercancelledreason = @ordercancelledreason,
-            orderstatus = 'Cancelled', luu = @luu, lum = DATEADD(MINUTE, 330, GETUTCDATE())
+        SELECT TOP 1 userid
+        FROM tbl_product_orders
         WHERE productorderid = @productorderid;
-        SELECT @@ROWCOUNT AS affected;
       `);
 
-    if (result.recordset[0].affected === 0) {
+    const owner = ownerResult.recordset?.[0];
+    if (!owner) {
       return res.status(404).json({ message: 'Order not found.' });
     }
 
-    res.json({ message: 'Order cancelled successfully.' });
+    const denial = ensureOrderOwner(req, owner.userid);
+    if (denial) {
+      return res.status(denial.status).json({ message: denial.message });
+    }
+
+    const authenticatedUserId = String(req.auth?.userId || '').trim();
+    const isAdmin = isAdminRequest(req);
+    const actor = isAdmin
+      ? String(ordercalcelledby || req.auth?.userId || '').trim()
+      : authenticatedUserId;
+    const auditUser = isAdmin
+      ? String(luu || req.auth?.userId || '').trim()
+      : authenticatedUserId;
+
+    if (!actor || !auditUser) {
+      return res.status(401).json({ message: 'A valid authenticated user is required.' });
+    }
+
+    const result = await cancelProductOrder({
+      productorderid,
+      ordercalcelledby: actor,
+      ordercancelledreason,
+      luu: auditUser,
+    });
+
+    return res.status(result.status).json({ message: result.message });
 
   } catch (err) {
     console.error("Error cancelling order:", err);
@@ -1344,10 +1607,19 @@ router.put('/', async (req, res, next) => {
     }
 
     const allowedFields = [
-      'userid', 'name', 'isdailymilkuser', 'mappedpartnerid', 'itemtotal',
+      'name', 'isdailymilkuser', 'mappedpartnerid',
       'deliverycharge', 'tax', 'deliveryaddress', 'deliverycity', 'deliverystate',
-      'deliverypincode', 'latitude', 'longitude', 'orderstatus', 'luu'
+      'deliverypincode', 'latitude', 'longitude', 'luu'
     ];
+
+    const protectedFields = [
+      'userid', 'itemtotal', 'orderstatus', 'paymentmode', 'paymentstatus',
+    ];
+    if (protectedFields.some((field) => req.body[field] !== undefined)) {
+      return res.status(400).json({
+        message: 'User identity, totals, status, and payment state are server-managed.',
+      });
+    }
 
     const updates = [];
     const request = pool.request();
@@ -1416,26 +1688,15 @@ router.delete('/', async (req, res, next) => {
       });
     }
 
-    await poolConnect;
-    const result = await pool.request()
-      .input('productorderid', sql.VarChar(sql.MAX), productorderid)
-      .input('ordercalcelledby', sql.VarChar(sql.MAX), ordercalcelledby)
-      .input('ordercancelledreason', sql.VarChar(sql.MAX), ordercancelledreason || 'Deleted')
-      .input('luu', sql.VarChar(sql.MAX), luu)
-      .query(`
-        UPDATE tbl_product_orders
-        SET ordercancelled = 1, ordercalcelledby = @ordercalcelledby, 
-            ordercancelledtime = DATEADD(MINUTE, 330, GETUTCDATE()), ordercancelledreason = @ordercancelledreason,
-            orderstatus = 'Cancelled', luu = @luu, lum = DATEADD(MINUTE, 330, GETUTCDATE())
-        WHERE productorderid = @productorderid;
-        SELECT @@ROWCOUNT AS affected;
-      `);
+    const result = await cancelProductOrder({
+      productorderid,
+      ordercalcelledby,
+      ordercancelledreason: ordercancelledreason || 'Deleted',
+      luu,
+      successMessage: 'Order deleted (cancelled) successfully.',
+    });
 
-    if (result.recordset[0].affected === 0) {
-      return res.status(404).json({ message: 'Order not found.' });
-    }
-
-    res.json({ message: 'Order deleted (cancelled) successfully.' });
+    return res.status(result.status).json({ message: result.message });
 
   } catch (err) {
     console.error("Error deleting order:", err);

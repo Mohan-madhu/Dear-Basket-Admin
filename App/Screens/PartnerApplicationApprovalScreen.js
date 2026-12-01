@@ -39,6 +39,9 @@ export default function PartnerApplicationApprovalScreen({ navigation }) {
   const [selected, setSelected] = useState(null);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const actionRef = useRef(false);
+  const approvalPromptRef = useRef(false);
 
   useEffect(() => {
     setLoadingRef.current = setLoading;
@@ -71,11 +74,13 @@ export default function PartnerApplicationApprovalScreen({ navigation }) {
   }, [applications, filter, search]);
 
   const updateStatus = async (status) => {
-    if (!selected) return;
+    if (!selected || actionRef.current) return;
     if (status === "REJECTED" && !reason.trim()) {
       Alert.alert("Reason required", "Enter a rejection reason.");
       return;
     }
+    actionRef.current = true;
+    setSubmitting(true);
     try {
       setLoading(true, status === "APPROVED" ? "Approving partner..." : "Rejecting application...");
       const admin = await Storage.getData("DATA");
@@ -94,7 +99,33 @@ export default function PartnerApplicationApprovalScreen({ navigation }) {
       Alert.alert("Unable to update", getUserFacingErrorMessage(error));
     } finally {
       setLoading(false);
+      actionRef.current = false;
+      setSubmitting(false);
     }
+  };
+
+  const confirmApproval = () => {
+    if (actionRef.current || approvalPromptRef.current) return;
+    approvalPromptRef.current = true;
+    Alert.alert(
+      "Approve & Activate Partner?",
+      "This will create and activate the partner login account. Continue?",
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+          onPress: () => { approvalPromptRef.current = false; },
+        },
+        {
+          text: "Approve & Activate",
+          onPress: () => {
+            approvalPromptRef.current = false;
+            updateStatus("APPROVED");
+          },
+        },
+      ],
+      { cancelable: true, onDismiss: () => { approvalPromptRef.current = false; } }
+    );
   };
 
   return (
@@ -136,7 +167,7 @@ export default function PartnerApplicationApprovalScreen({ navigation }) {
           <Detail icon="person-outline" label="Full name" value={selected?.fullname} /><Detail icon="call-outline" label="Mobile" value={selected?.mobile} /><Detail icon="calendar-outline" label="Date of birth" value={selected?.dob} /><Detail icon="location-outline" label="Address" value={[selected?.address, selected?.city, selected?.state, selected?.pincode].filter(Boolean).join(", ")} /><Detail icon="bicycle-outline" label="Vehicle number" value={selected?.vehiclenumber} /><Detail icon="card-outline" label="Driving licence" value={selected?.drivinglicensenumber} /><Detail icon="time-outline" label="Applied on" value={selected?.appliedtime ? new Date(selected.appliedtime).toLocaleString() : null} /><Detail icon="document-text-outline" label="Rejection reason" value={selected?.rejectionreason} />
           {String(selected?.applicationstatus || "PENDING").toUpperCase() === "PENDING" && <>
             {rejecting && <TextInput className="border border-rose-200 bg-rose-50 rounded-lg px-3 py-3 mb-3 text-slate-900" placeholder="Reason for rejection" placeholderTextColor="#94a3b8" multiline value={reason} onChangeText={setReason} />}
-            <View className="flex-row mt-3"><TouchableOpacity onPress={() => rejecting ? updateStatus("REJECTED") : setRejecting(true)} className="flex-1 border border-rose-300 rounded-lg py-3 mr-2"><Text className="text-rose-700 font-bold text-center">Reject</Text></TouchableOpacity><TouchableOpacity onPress={() => updateStatus("APPROVED")} className="flex-1 bg-emerald-600 rounded-lg py-3 ml-2"><Text className="text-white font-bold text-center">Approve & Activate</Text></TouchableOpacity></View>
+            <View className="flex-row mt-3"><TouchableOpacity disabled={submitting} onPress={() => rejecting ? updateStatus("REJECTED") : setRejecting(true)} className={`flex-1 border border-rose-300 rounded-lg py-3 mr-2 ${submitting ? "opacity-50" : ""}`}><Text className="text-rose-700 font-bold text-center">Reject</Text></TouchableOpacity><TouchableOpacity disabled={submitting} onPress={confirmApproval} className={`flex-1 bg-emerald-600 rounded-lg py-3 ml-2 ${submitting ? "opacity-50" : ""}`}><Text className="text-white font-bold text-center">Approve & Activate</Text></TouchableOpacity></View>
           </>}
           </ScrollView>
         </View></View>

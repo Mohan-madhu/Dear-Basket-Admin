@@ -19,6 +19,7 @@ router.use("/FileUpload", require("./FileUpload"));
 router.use("/DailyMilkOrders", require("./DailyMilkOrders"));
 router.use("/PregnancyApplication", require("./PregnancyApplication"));
 router.use("/AdminSettings", require("./AdminSettings"));
+router.use("/SupportMail", require("./SupportMail"));
 router.use("/PartnerPayoutApplication", require("./PartnerPayoutApplication"));
 router.use("/DailyMilkComplaint", require("./DailyMilkComplaint"));
 

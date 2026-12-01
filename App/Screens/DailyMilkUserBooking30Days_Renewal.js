@@ -113,10 +113,12 @@ const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) =>
     const [year, setYear] = useState("");
 
     // ──────────────────────────────────────────────────────────
-    // T+2 CALCULATION LOGIC
+    // Renewal starts from the day after the previous booking ends. New bookings
+    // use the separate three-day lead-time rule in DailyMilkUserBooking30Days.
     // ──────────────────────────────────────────────────────────
     const TODAY = new Date();
-    // Safe date is Today + 2 days
+    // Renewal dates are prefilled from the previous booking and are not forced
+    // through the new-booking lead-time rule.
     const SAFE_DATE = new Date();
     // SAFE_DATE.setDate(TODAY.getDate() + 3);
 
@@ -299,7 +301,7 @@ const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) =>
         const sYear = parseInt(selYear, 10);
         if (sYear === MIN_YEAR) {
             // Filter months to show only current month (if T+2 is in it) or future months
-            return MONTHS.filter(m => m.value === 0 || m.value >= MIN_MONTH);
+            return MONTHS.filter(m => m.value === "" || m.value >= MIN_MONTH);
         }
         return MONTHS;
     };
@@ -311,7 +313,7 @@ const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) =>
         const sMonth = parseInt(selMonth, 10);
         const sYear = parseInt(selYear, 10);
 
-        // Filter days to start from T+2 if the selected month/year match the T+2 date
+        // Filter days to start from the safe date when applicable.
         if (sYear === MIN_YEAR && sMonth === MIN_MONTH) {
             return days.filter(d => d >= MIN_DAY);
         }
@@ -388,7 +390,10 @@ const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) =>
 
             const dateString = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
             const startdate = new Date(Number(year), Number(month) - 1, Number(day));
-            const enddate = new Date(Number(year), Number(month), 0);
+            // Renewal bookings use the same 30-calendar-day inclusive window as
+            // new bookings, rather than ending at the selected month's last day.
+            const enddate = new Date(startdate);
+            enddate.setDate(enddate.getDate() + 29);
 
             if (isNaN(startdate.getTime()) || isNaN(enddate.getTime())) {
                 Alert.alert("Error", "Invalid booking date selected.");

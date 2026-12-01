@@ -1,10 +1,10 @@
 
-// routes/API/DearBasket/UserSignUp.js
+// routes/API/DEARBASKET/UserSignUp.js
 const express = require('express');
 const router = express.Router();
 const { pool, poolConnect, sql } = require('../../config/db_dearbasket');
 
-// POST /API/DearBasket/UserSignUp
+// POST /API/DEARBASKET/UserSignUp
 router.post("/", async (req, res, next) => {
   try {
     const {
@@ -21,6 +21,15 @@ router.post("/", async (req, res, next) => {
 
     if (!fullname || !mobile || !usertype || !username || !password || !rcu) {
       return res.status(405).json({ message: "Method Not Allowed" });
+    }
+
+    if (typeof password !== "string" || !password.trim() || password.length < 6) {
+      return res.status(400).json({
+        Status: 0,
+        Message: "Password must be at least 6 characters.",
+        Response: [],
+        ResponseCode: "400",
+      });
     }
 
     await poolConnect;
@@ -54,7 +63,7 @@ router.post("/", async (req, res, next) => {
       UserId: userid,           // ✅ NEW
       Response: [],
       ResponseCode: "200",
-      RequestReceived: req.body
+      RequestReceived: { fullname, dob, profile, address, mobile, usertype, username, rcu }
     });
   } catch (err) {
     next(err);
@@ -125,7 +134,7 @@ router.post('/bak', async (req, res, next) => {
       Message: msg,
       Response: [],
       ResponseCode: '200',
-      RequestReceived: req.body
+      RequestReceived: { fullname, dob, profile, address, mobile, usertype, username, rcu }
     });
   } catch (err) {
     next(err);

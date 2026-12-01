@@ -1,4 +1,4 @@
-// routes/API/DearBasket/PregnancyApplications.js
+// routes/API/DEARBASKET/PregnancyApplications.js
 const express = require('express');
 const router = express.Router();
 const { pool, poolConnect, sql } = require('../../config/db_dearbasket');
@@ -224,6 +224,11 @@ router.put('/', async (req, res, next) => {
     request.input('transid', sql.VarChar, id);
 
     for (const f of fields) {
+      // Approval dates are derived below from the server's India-local calendar
+      // and the stored expected month; ignore client timezone representations.
+      if (req.body.applicationstatus === 1 && (f === 'benefitsstartdate' || f === 'benefitsenddate')) {
+        continue;
+      }
       if (req.body[f] != null) {
         updates.push(`${f} = @${f}`);
 
@@ -247,6 +252,8 @@ router.put('/', async (req, res, next) => {
     if (req.body.applicationstatus === 1) {
       updates.push('approveddate = GETDATE()');
       updates.push('rejecteddate = NULL');
+      updates.push("benefitsstartdate = CONVERT(date, SYSDATETIMEOFFSET() AT TIME ZONE 'India Standard Time')");
+      updates.push('benefitsenddate = EOMONTH(DATEFROMPARTS(expectedendyear, expectedendmonth, 1))');
     }
     if (req.body.applicationstatus === 2) {
       updates.push('rejecteddate = GETDATE()');

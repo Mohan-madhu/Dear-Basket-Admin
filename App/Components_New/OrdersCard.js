@@ -34,6 +34,7 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
   const [milkDeliveryNotes, setMilkDeliveryNotes] = useState('');
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [returnSelections, setReturnSelections] = useState({});
+  const [returnQuantities, setReturnQuantities] = useState({});
   const [returnReason, setReturnReason] = useState('');
   const [isSubmittingReturn, setIsSubmittingReturn] = useState(false);
   const [refundMethod, setRefundMethod] = useState('BankTransfer');
@@ -44,6 +45,7 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
   const [refundAccountNumber, setRefundAccountNumber] = useState('');
   const [refundIfscCode, setRefundIfscCode] = useState('');
   const [cancelReason, setCancelReason] = useState('');
+  const [isCancelling, setIsCancelling] = useState(false);
   const [ROLE, setROLE] = useState('');
   const [USER, setUSER] = useState('');
   const { setLoading } = useLoading();
@@ -226,12 +228,14 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
   };
 
   const cancelOrder = async () => {
+    if (isCancelling) return;
     if (!cancelReason.trim()) {
       Alert.alert('Error', 'Please provide a cancellation reason');
       return;
     }
 
     try {
+      setIsCancelling(true);
       setLoading(true, 'Cancelling order...');
 
       const payload = {
@@ -243,7 +247,10 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
 
       const response = await API.PUT('ProductOrder/cancel', payload);
 
-      Alert.alert('Success', response.message || 'Order cancelled successfully');
+      if (!response || response.Status === false || response.status === false) {
+        throw new Error(response?.Message || response?.message || 'Cancellation was not accepted.');
+      }
+      Alert.alert('Success', response.message || response.Message || 'Order cancelled successfully');
       setShowCancelModal(false);
       setCancelReason('');
 
@@ -254,6 +261,7 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
       log('Error cancelling order:', error);
       Alert.alert('Error', 'Failed to cancel order');
     } finally {
+      setIsCancelling(false);
       setLoading(false);
     }
   };
@@ -832,6 +840,59 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
     }
   };
 
+  const getPaymentBadge = () => {
+    const mode = String(order?.paymentmode || '').trim().toLowerCase();
+    const status = String(order?.paymentstatus || '').trim().toLowerCase();
+    const orderStatus = String(order?.orderstatus || '').trim().toLowerCase();
+
+    if (!mode && !status) return null;
+
+    // A cancelled order should not advertise "Payment Pending" / "COD".
+    if (orderStatus === 'cancelled' || orderStatus === 'canceled') return null;
+
+    if (status === 'paid') {
+      return {
+        label: 'Paid',
+        wrap: 'bg-green-50 border-green-200',
+        text: 'text-green-700',
+        icon: 'check-circle',
+        iconColor: '#16A34A',
+      };
+    }
+
+    if (status === 'failed') {
+      return {
+        label: 'Payment Failed',
+        wrap: 'bg-red-50 border-red-200',
+        text: 'text-red-700',
+        icon: 'alert-circle',
+        iconColor: '#DC2626',
+      };
+    }
+
+    if (status === 'pending' && (mode === 'razorpay' || mode === 'online')) {
+      return {
+        label: 'Payment Pending',
+        wrap: 'bg-amber-50 border-amber-200',
+        text: 'text-amber-700',
+        icon: 'clock-outline',
+        iconColor: '#D97706',
+      };
+    }
+
+    if (mode === 'cod') {
+      return {
+        label: 'COD',
+        wrap: 'bg-gray-50 border-gray-200',
+        text: 'text-gray-600',
+        icon: 'cash',
+        iconColor: '#6B7280',
+      };
+    }
+
+    return null;
+  };
+
   const checkForNewUpdates = () => {
     const lastViewedStatus = order.lastViewedStatus || 'Order Placed';
     const currentStatus = getCurrentStatus();
@@ -894,6 +955,29 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
             <Text className="text-white text-xs font-semibold ml-1">Cancel Order</Text>
           </TouchableOpacity>
         </View>
+      </View>
+    );
+  };
+
+  const CustomerActions = () => {
+    if (String(ROLE || '').toUpperCase() !== 'USER') return null;
+    if (isKitchenOrderType()) return null;
+
+    const currentStatus = getCurrentStatus();
+    if (currentStatus === 'Cancelled' || currentStatus === 'Delivered') {
+      return null;
+    }
+
+    return (
+      <View className="mt-2">
+        <TouchableOpacity
+          onPress={() => setShowCancelModal(true)}
+          className="bg-red-600 py-2 px-2 rounded-xl flex-row items-center justify-center"
+          activeOpacity={0.85}
+        >
+          <Icon name="cancel" size={14} color="white" />
+          <Text className="text-white text-xs font-semibold ml-1">Cancel Order</Text>
+        </TouchableOpacity>
       </View>
     );
   };
@@ -1150,6 +1234,7 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
 
   const style = getOrderColor(type);
   const statusStyle = getStatusStyle();
+  const paymentBadge = getPaymentBadge();
   const isMilkTypeOrder = [1, 2, 3].includes(Number(order?.isdailymilkuser || 0));
   const isPureDailyMilkOrder = Number(order?.isdailymilkuser || 0) === 3;
   const milkOrderSummary = isPureDailyMilkOrder && orderItems.length > 0 ? getMilkOrderSummary() : null;
@@ -1225,7 +1310,12 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
     orderItems.forEach((_, index) => {
       initial[index] = false;
     });
+    const quantities = {};
+    orderItems.forEach((item, index) => {
+      quantities[index] = Math.max(1, Number(item?.orderquantity || 1));
+    });
     setReturnSelections(initial);
+    setReturnQuantities(quantities);
     setShowReturnModal(true);
     hydrateRefundPrefs();
   };
@@ -1305,7 +1395,7 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
       const items = selectedItems.map((item) => {
         const orderedqty = Number(item?.orderquantity || 1);
         const unitprice = Number(item?.price || 0);
-        const returnqty = orderedqty;
+        const returnqty = Math.min(orderedqty, Math.max(1, Number(returnQuantities[index] || orderedqty)));
         return {
           productorderdetailsid: item?.productorderdetailsid || null,
           productid: item?.productid || null,
@@ -1346,16 +1436,14 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
         rcu: USER || order?.name || order?.userid || 'USER',
       };
 
-      let response = null;
-      try {
-        response = await API.PUT('ProductReturn', payload);
-      } catch (putError) {
-        // Backward compatibility if backend still exposes POST for create.
-        response = await API.POST('ProductReturn', payload);
+      const response = await API.PUT('ProductReturn', payload);
+      if (!response || response.Status === false || response.status === false) {
+        throw new Error(response?.Message || response?.message || 'Return request was not accepted.');
       }
 
       setShowReturnModal(false);
-      setReturnSelections({});
+       setReturnSelections({});
+       setReturnQuantities({});
       setReturnReason('');
       await persistRefundPrefs();
 
@@ -1441,6 +1529,15 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
                   <Icon name={milkDeliveryShift.icon} size={12} color={milkDeliveryShift.iconColor} />
                   <Text className={`text-[10px] font-bold ml-1 ${milkDeliveryShift.text}`}>
                     {milkDeliveryShift.shortLabel}
+                  </Text>
+                </View>
+              ) : null}
+
+              {paymentBadge ? (
+                <View className={`border px-2 py-[3px] rounded-full flex-row items-center ml-1.5 ${paymentBadge.wrap}`}>
+                  <Icon name={paymentBadge.icon} size={12} color={paymentBadge.iconColor} />
+                  <Text className={`text-[10px] font-bold ml-1 ${paymentBadge.text}`}>
+                    {paymentBadge.label}
                   </Text>
                 </View>
               ) : null}
@@ -1553,6 +1650,7 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
         ) : null}
 
         <AdminActions />
+        <CustomerActions />
       </TouchableOpacity>
 
       {expanded && (
@@ -1744,9 +1842,11 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
               value={cancelReason}
               onChangeText={setCancelReason}
               placeholder="Enter reason for cancellation"
+              placeholderTextColor="#6B7280"
               multiline
               numberOfLines={4}
               textAlignVertical="top"
+              style={{ color: '#111827' }}
               className="border border-gray-300 rounded-2xl p-4 text-gray-800 mb-5 bg-gray-50"
             />
 
@@ -1871,9 +1971,11 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
               value={milkDeliveryNotes}
               onChangeText={setMilkDeliveryNotes}
               placeholder="Add note for this delivery"
+              placeholderTextColor="#6B7280"
               multiline
               numberOfLines={3}
               textAlignVertical="top"
+              style={{ color: '#111827' }}
               className="border border-gray-300 rounded-2xl p-3 text-gray-800 mb-5 bg-gray-50"
             />
 
@@ -1980,9 +2082,22 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
                           <Text className="text-sm font-semibold text-gray-900" numberOfLines={1}>
                             {item?.productname || 'Product'}
                           </Text>
-                          <Text className="text-xs text-gray-500 mt-0.5">
-                            Qty: {formatDecimal(item?.orderquantity || 1)} • ₹{formatMoney(item?.price || 0)}
-                          </Text>
+                           <Text className="text-xs text-gray-500 mt-0.5">
+                             Qty: {formatDecimal(item?.orderquantity || 1)} • ₹{formatMoney(item?.price || 0)}
+                           </Text>
+                           {checked && Number(item?.orderquantity || 1) > 1 && (
+                             <View className="flex-row items-center mt-2">
+                               <TouchableOpacity
+                                 className="px-3 py-1 bg-gray-200 rounded"
+                                 onPress={() => setReturnQuantities((prev) => ({ ...prev, [index]: Math.max(1, Number(prev[index] || item.orderquantity) - 1) }))}
+                               ><Text>-</Text></TouchableOpacity>
+                               <Text className="mx-3 font-semibold">{returnQuantities[index] || item.orderquantity}</Text>
+                               <TouchableOpacity
+                                 className="px-3 py-1 bg-gray-200 rounded"
+                                 onPress={() => setReturnQuantities((prev) => ({ ...prev, [index]: Math.min(Number(item.orderquantity), Number(prev[index] || item.orderquantity) + 1) }))}
+                               ><Text>+</Text></TouchableOpacity>
+                             </View>
+                           )}
                         </View>
                       </TouchableOpacity>
                     );
@@ -1993,9 +2108,11 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
                   value={returnReason}
                   onChangeText={setReturnReason}
                   placeholder="Reason for return (required)"
+                  placeholderTextColor="#6B7280"
                   multiline
                   numberOfLines={2}
                   textAlignVertical="top"
+                  style={{ color: '#111827' }}
                   className="border border-gray-300 rounded-2xl p-3 text-gray-800 mt-2 bg-gray-50"
                 />
 
@@ -2026,14 +2143,18 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
                       value={refundGpayNumber}
                       onChangeText={setRefundGpayNumber}
                       placeholder="GPay Number"
+                      placeholderTextColor="#6B7280"
                       keyboardType="phone-pad"
+                      style={{ color: '#111827' }}
                       className="border border-gray-300 rounded-xl p-3 text-gray-800 bg-gray-50"
                     />
                     <TextInput
                       value={refundUpiId}
                       onChangeText={setRefundUpiId}
                       placeholder="UPI ID"
+                      placeholderTextColor="#6B7280"
                       autoCapitalize="none"
+                      style={{ color: '#111827' }}
                       className="border border-gray-300 rounded-xl p-3 text-gray-800 bg-gray-50 mt-2"
                     />
                   </View>
@@ -2045,26 +2166,34 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
                       value={refundBankHolderName}
                       onChangeText={setRefundBankHolderName}
                       placeholder="Account Holder Name"
+                      placeholderTextColor="#6B7280"
+                      style={{ color: '#111827' }}
                       className="border border-gray-300 rounded-xl p-3 text-gray-800 bg-gray-50"
                     />
                     <TextInput
                       value={refundBankName}
                       onChangeText={setRefundBankName}
                       placeholder="Bank Name"
+                      placeholderTextColor="#6B7280"
+                      style={{ color: '#111827' }}
                       className="border border-gray-300 rounded-xl p-3 text-gray-800 bg-gray-50 mt-2"
                     />
                     <TextInput
                       value={refundAccountNumber}
                       onChangeText={setRefundAccountNumber}
                       placeholder="Account Number"
+                      placeholderTextColor="#6B7280"
                       keyboardType="number-pad"
+                      style={{ color: '#111827' }}
                       className="border border-gray-300 rounded-xl p-3 text-gray-800 bg-gray-50 mt-2"
                     />
                     <TextInput
                       value={refundIfscCode}
                       onChangeText={setRefundIfscCode}
                       placeholder="IFSC Code"
+                      placeholderTextColor="#6B7280"
                       autoCapitalize="characters"
+                      style={{ color: '#111827' }}
                       className="border border-gray-300 rounded-xl p-3 text-gray-800 bg-gray-50 mt-2"
                     />
                   </View>

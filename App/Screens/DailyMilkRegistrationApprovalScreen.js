@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -21,6 +21,8 @@ const DailyMilkRegistrationApprovalScreen = () => {
   const { setLoading } = useLoading();
   const [USER, setUSER] = useState(null);
   const [USERID, setUSERID] = useState(null);
+  const [updatingIds, setUpdatingIds] = useState(() => new Set());
+  const actionGuardRef = useRef(new Set());
 
   const getRole = async () => {
     const data = await Storage.getData("DATA");
@@ -47,7 +49,35 @@ const DailyMilkRegistrationApprovalScreen = () => {
     }
   };
 
+  const confirmStatusUpdate = (transid, newStatus, item) => {
+    const registrationKey = String(transid);
+    if (actionGuardRef.current.has(registrationKey)) return;
+
+    // Guard synchronously before opening the dialog so rapid taps cannot queue
+    // multiple confirmations before React has re-rendered the row.
+    actionGuardRef.current.add(registrationKey);
+    Alert.alert(
+      `${newStatus === 1 ? "Approve" : "Reject"} registration?`,
+      `Are you sure you want to ${newStatus === 1 ? "approve" : "reject"} this Daily Milk registration?`,
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+          onPress: () => actionGuardRef.current.delete(registrationKey),
+        },
+        {
+          text: newStatus === 1 ? "Approve" : "Reject",
+          style: newStatus === 2 ? "destructive" : "default",
+          onPress: () => handleStatusUpdate(transid, newStatus, item),
+        },
+      ],
+      { cancelable: false }
+    );
+  };
+
   const handleStatusUpdate = async (transid, newStatus, item) => {
+    const registrationKey = String(transid);
+    setUpdatingIds((current) => new Set(current).add(registrationKey));
 
     console.log("Handling status update for:", transid, "New Status:", newStatus, "Item:", item);
     try {
@@ -73,6 +103,12 @@ const DailyMilkRegistrationApprovalScreen = () => {
       Alert.alert("Error", getUserFacingErrorMessage(err, "Failed to update status"));
       console.log("Daily Milk registration status update failed:", err?.message || err);
     } finally {
+      actionGuardRef.current.delete(registrationKey);
+      setUpdatingIds((current) => {
+        const next = new Set(current);
+        next.delete(registrationKey);
+        return next;
+      });
       setLoading(false);
     }
   };
@@ -264,6 +300,7 @@ const DailyMilkRegistrationApprovalScreen = () => {
           ) : (
             pendingRegistrations.map((item) => {
               const s = statusInfo(item.status ?? 0);
+              const isUpdating = updatingIds.has(String(item.transid));
               return (
                 <Animated.View
                   key={item.transid}
@@ -338,16 +375,18 @@ const DailyMilkRegistrationApprovalScreen = () => {
 
                   <View className="flex-row justify-between mt-3">
                     <TouchableOpacity
-                      className="flex-1 flex-row items-center justify-center px-4 py-3 mr-2 bg-red-500 rounded-lg shadow-sm"
-                      onPress={() => handleStatusUpdate(item.transid, 2, item)}
+                      className={`flex-1 flex-row items-center justify-center px-4 py-3 mr-2 bg-red-500 rounded-lg shadow-sm ${isUpdating ? "opacity-50" : ""}`}
+                      disabled={isUpdating}
+                      onPress={() => confirmStatusUpdate(item.transid, 2, item)}
                     >
                       <Icon name="close" size={20} color="white" />
                       <Text className="text-white font-medium ml-2">Reject</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                      className="flex-1 flex-row items-center justify-center ml-2 px-4 py-3 bg-green-500 rounded-lg shadow-sm"
-                      onPress={() => handleStatusUpdate(item.transid, 1, item)}
+                      className={`flex-1 flex-row items-center justify-center ml-2 px-4 py-3 bg-green-500 rounded-lg shadow-sm ${isUpdating ? "opacity-50" : ""}`}
+                      disabled={isUpdating}
+                      onPress={() => confirmStatusUpdate(item.transid, 1, item)}
                     >
                       <Icon name="check" size={20} color="white" />
                       <Text className="text-white font-medium ml-2">Approve</Text>

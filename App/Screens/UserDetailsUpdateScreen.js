@@ -167,6 +167,16 @@ export default function UserDetailsUpdateScreen({ navigation }) {
       };
 
       const res = await updateUserDetailsInApi(payload);
+      const responseRows = res?.Response;
+      if (
+        !res ||
+        res.Status === false ||
+        res.status === false ||
+        responseRows === false ||
+        (Array.isArray(responseRows) && responseRows.length === 0)
+      ) {
+        throw new Error(res?.Message || res?.message || "The server did not confirm the update.");
+      }
 
       const existing = (await Storage.getData("DATA")) || {};
       const merged = {

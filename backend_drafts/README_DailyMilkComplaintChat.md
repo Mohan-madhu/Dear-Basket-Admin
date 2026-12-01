@@ -29,8 +29,8 @@ Mount it under:
 
 ```js
 app.use(
-  '/API/DearBasket/DailyMilkComplaint',
-  require('./API/DearBasket/DailyMilkComplaint.routes')
+  '/API/DEARBASKET/DailyMilkComplaint',
+  require('./API/DEARBASKET/DailyMilkComplaint.routes')
 );
 ```
 
@@ -38,7 +38,7 @@ app.use(
 
 ### Admin applicant inbox
 
-`GET /API/DearBasket/DailyMilkComplaint/admin/conversations?adminid=369DA-X&search=`
+`GET /API/DEARBASKET/DailyMilkComplaint/admin/conversations?adminid=369DA-X&search=`
 
 Returns only Daily Milk users who have started a complaint by sending at least
 one message. Merely opening the complaint screen does not add a user to the
@@ -46,7 +46,7 @@ admin inbox. Each row includes the latest message and admin unread count.
 
 ### Conversation history
 
-`GET /API/DearBasket/DailyMilkComplaint/user/{userid}?readerid={id}&readerrole=USER|ADMIN`
+`GET /API/DEARBASKET/DailyMilkComplaint/user/{userid}?readerid={id}&readerrole=USER|ADMIN`
 
 Returns:
 
@@ -60,7 +60,7 @@ Returns:
 
 ### Send text message
 
-`POST /API/DearBasket/DailyMilkComplaint/message`
+`POST /API/DEARBASKET/DailyMilkComplaint/message`
 
 ```json
 {
@@ -76,7 +76,7 @@ For an admin reply, `senderid` is the logged-in admin id and `senderrole` is
 
 ### Mark incoming messages as read
 
-`PUT /API/DearBasket/DailyMilkComplaint/read`
+`PUT /API/DEARBASKET/DailyMilkComplaint/read`
 
 ```json
 {

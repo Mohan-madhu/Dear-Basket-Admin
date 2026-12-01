@@ -15,6 +15,7 @@ import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { API } from '../../App_Utils/Services/APIService';
 import { useLoading } from '../../App_Utils/Contexts/LoadingContext';
 import { matchesCustomerPhone } from '../../App_Utils/Utils/orderSearch';
+import { payWithRazorpay } from '../../App_Utils/Services/RazorpayService';
 
 const DailyMilkActiveBookings = () => {
     const { setLoading } = useLoading();
@@ -25,6 +26,7 @@ const DailyMilkActiveBookings = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedBooking, setSelectedBooking] = useState(null);
     const [modalVisible, setModalVisible] = useState(false);
+    const [processingPayment, setProcessingPayment] = useState(false);
 
     const filterOptions = [
         { key: 'all', label: 'All Bookings' },
@@ -51,6 +53,46 @@ const DailyMilkActiveBookings = () => {
         const paid = toAmount(booking?.paidamount);
         const pending = Math.max(payable - paid, 0);
         return { payable, paid, pending };
+    };
+
+    const handleAddPayment = async () => {
+        const bookingId = selectedBooking?.transid;
+        if (!bookingId || !selectedBooking?.userid) {
+            Alert.alert("Payment unavailable", "This booking is missing its customer or booking ID.");
+            return;
+        }
+        if (getPaymentSummary(selectedBooking).pending < 0.01) {
+            Alert.alert("No balance due", "There is no delivered-milk balance to pay for this booking.");
+            return;
+        }
+        if (processingPayment) return;
+
+        setProcessingPayment(true);
+        try {
+            const result = await payWithRazorpay({
+                orderType: "DAILYMILK_BALANCE",
+                orderId: bookingId,
+                userData: {
+                    transid: selectedBooking.userid,
+                    name: selectedBooking.name || "Daily Milk customer",
+                    mobile: selectedBooking.mobile || selectedBooking.user_mobile || "",
+                },
+                description: `Daily Milk delivered balance ${bookingId}`,
+            });
+            if (result?.verification?.success) {
+                Alert.alert("Payment successful", "The Daily Milk balance has been updated.");
+                setModalVisible(false);
+                await getActiveBookingsFromDB();
+            }
+        } catch (error) {
+            console.error("Daily Milk Razorpay payment error:", error);
+            Alert.alert(
+                error?.stage === "verify" ? "Payment confirmation pending" : "Payment not completed",
+                error?.message || "Please check the payment status and try again."
+            );
+        } finally {
+            setProcessingPayment(false);
+        }
     };
 
     // Fetch active bookings from API
@@ -659,31 +701,21 @@ const DailyMilkActiveBookings = () => {
 
                         {/* Action Buttons */}
                         <View className="flex-row gap-3">
-                            {/* <TouchableOpacity
-                                onPress={() => {
-                                    // You can implement update functionality here
-                                    Alert.alert("Info", "Update functionality to be implemented");
-                                }}
-                                className="flex-1 bg-blue-500 py-3 rounded-lg flex-row items-center justify-center"
-                            >
-                                <Icon name="pencil" size={18} color="#FFFFFF" />
-                                <Text className="text-white font-semibold ml-1.5">Update</Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                onPress={() => {
-                                    // You can implement payment functionality here
-                                    Alert.alert("Info", "Payment functionality to be implemented");
-                                }}
-                                className="flex-1 bg-emerald-500 py-3 rounded-lg flex-row items-center justify-center"
-                            >
-                                <Icon name="credit-card" size={18} color="#FFFFFF" />
-                                <Text className="text-white font-semibold ml-1.5">Add Payment</Text>
-                            </TouchableOpacity> */}
-
+                            {getPaymentSummary(selectedBooking).pending > 0.009 ? (
+                                <TouchableOpacity
+                                    onPress={handleAddPayment}
+                                    disabled={processingPayment}
+                                    className={`flex-1 py-3 rounded-lg flex-row items-center justify-center ${processingPayment ? "bg-emerald-300" : "bg-emerald-500"}`}
+                                >
+                                    <Icon name="credit-card" size={18} color="#FFFFFF" />
+                                    <Text className="text-white font-semibold ml-1.5">
+                                        {processingPayment ? "Opening Razorpay..." : "Pay via Razorpay"}
+                                    </Text>
+                                </TouchableOpacity>
+                            ) : null}
                             <TouchableOpacity
                                 onPress={() => setModalVisible(false)}
-                                className="flex-1 bg-gray-500 py-3 rounded-lg flex-row items-center justify-center"
+                                className={`${getPaymentSummary(selectedBooking).pending > 0.009 ? "flex-1" : "w-full"} bg-gray-500 py-3 rounded-lg flex-row items-center justify-center`}
                             >
                                 <Text className="text-white font-semibold">Close</Text>
                             </TouchableOpacity>

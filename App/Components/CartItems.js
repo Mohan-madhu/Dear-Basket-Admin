@@ -194,7 +194,7 @@ export default function CartScreen({ cart, favorites, onToggleFavorite }) {
                                     {item.variantname || item.name || item.productname || "Item"}
                                 </Text>
                                 <Text className="text-sm font-bold text-green-600 ml-1">
-                                    ₹{pricePerItem.toFixed(2)}
+                                     Rs. {pricePerItem.toFixed(2)}
                                 </Text>
                             </View>
 
@@ -256,11 +256,11 @@ export default function CartScreen({ cart, favorites, onToggleFavorite }) {
                                 {/* Total Price */}
                                 <View className="items-end">
                                     <Text className="text-sm font-bold">
-                                        ₹{totalPrice.toFixed(2)}
+                                         Rs. {totalPrice.toFixed(2)}
                                     </Text>
                                     {item.discount > 0 && (
                                         <Text className="text-[10px] text-gray-400 line-through">
-                                            ₹{originalTotal.toFixed(2)}
+                                             Rs. {originalTotal.toFixed(2)}
                                         </Text>
                                     )}
                                 </View>

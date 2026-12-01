@@ -19,8 +19,9 @@ import Storage from '../../App_Utils/Services/StorageService';
 import OrderCard from '../Components_New/OrdersCard';
 import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
 import { exportOrdersToPdf } from '../../App_Utils/Reports/orderReportPdf';
-import { matchesCustomerPhone } from '../../App_Utils/Utils/orderSearch';
+import { matchesCustomerPhone, matchesOrderProduct } from '../../App_Utils/Utils/orderSearch';
 import { formatCustomerOrderId } from '../../App_Utils/Utils/orderDisplayId';
+import { formatDisplayDate, getBookingPhase } from './DailyMilkManagement/dailyMilkUtils';
 
 const DATE_FILTERS = [
   { key: 'today', label: 'Today' },
@@ -232,6 +233,7 @@ const MyOrdersScreen = () => {
   const [selectedPdfOrderIds, setSelectedPdfOrderIds] = useState(() => new Set());
   const [cacheLoaded, setCacheLoaded] = useState(false);
   const [returnOrders, setReturnOrders] = useState([]);
+  const [dailyMilkSummary, setDailyMilkSummary] = useState(null);
   const [isReturnServiceUnavailable, setIsReturnServiceUnavailable] = useState(false);
   const [returnDetailsVisible, setReturnDetailsVisible] = useState(false);
   const [returnDetailsLoading, setReturnDetailsLoading] = useState(false);
@@ -354,20 +356,7 @@ const MyOrdersScreen = () => {
       const userId = userData?.transid;
       if (!userId) return;
 
-      const payload = {
-        status: null,
-        fromDate: null,
-        toDate: null,
-        page: 1,
-        pageSize: 200,
-      };
-
-      let res = null;
-      try {
-        res = await API.PUT(`ProductReturn/user/${userId}`, payload);
-      } catch {
-        res = await API.GET(`ProductReturn/user/${userId}`);
-      }
+       const res = await API.GET(`ProductReturn/user/${userId}?page=1&pageSize=200`);
 
       const response = Array.isArray(res?.Response) ? res.Response : [];
       setReturnOrders(response);
@@ -396,6 +385,58 @@ const MyOrdersScreen = () => {
     }
   };
 
+  const fetchDailyMilkSummary = async () => {
+    if (isallorders) {
+      setDailyMilkSummary(null);
+      return;
+    }
+
+    try {
+      const userData = await Storage.getData('DATA');
+      const userId = userData?.transid || (await Storage.getData('USERID'));
+      if (!userId) {
+        setDailyMilkSummary(null);
+        return;
+      }
+
+      const registrationRes = await API.GET_FRESH(
+        `DailyMilkRegistration/CheckUserForRegistration/${userId}`
+      );
+      const registrations = Array.isArray(registrationRes?.Response)
+        ? registrationRes.Response
+        : [];
+      const activeRegistrations = registrations.filter(
+        (registration) =>
+          Number(registration?.status) === 1 && registration?.transid
+      );
+
+      if (activeRegistrations.length === 0) {
+        setDailyMilkSummary(null);
+        return;
+      }
+
+      const bookingResponses = await Promise.all(
+        activeRegistrations.map((registration) =>
+          API.GET_FRESH(`DailyMilkBooking/UserBookings/${registration.transid}`).catch(
+            () => ({ Response: [] })
+          )
+        )
+      );
+      const bookings = bookingResponses.flatMap((response) =>
+        Array.isArray(response?.Response) ? response.Response : []
+      );
+
+      setDailyMilkSummary({
+        registrations: activeRegistrations,
+        bookings,
+        phaseInfo: getBookingPhase(bookings),
+      });
+    } catch (error) {
+      log('Error fetching Daily Milk summary:', error);
+      setDailyMilkSummary(null);
+    }
+  };
+
   useEffect(() => {
     const bootstrap = async () => {
       setTitle(getScreenTitle());
@@ -410,6 +451,7 @@ const MyOrdersScreen = () => {
     if (!cacheLoaded) return;
     fetchOrders(!hasOrdersForType(orders, ordertype));
     fetchReturnOrders();
+    fetchDailyMilkSummary();
   }, [cacheLoaded]);
 
   useEffect(() => {
@@ -420,7 +462,11 @@ const MyOrdersScreen = () => {
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await Promise.all([fetchOrders(false), fetchReturnOrders()]);
+      await Promise.all([
+        fetchOrders(false),
+        fetchReturnOrders(),
+        fetchDailyMilkSummary(),
+      ]);
     } finally {
       setRefreshing(false);
     }
@@ -443,18 +489,26 @@ const MyOrdersScreen = () => {
     }
   };
 
+  const openDailyMilkManager = () => {
+    const params = { dailyMilkRefreshKey: Date.now() };
+    try {
+      navigation.navigate('Main', { screen: 'Home', params });
+    } catch {
+      try {
+        navigation.navigate('Home', params);
+      } catch {
+        Alert.alert('Navigation Error', 'Unable to open Daily Milk right now.');
+      }
+    }
+  };
+
   const openReturnDetails = async (item) => {
     if (!item?.returnid) return;
     setSelectedReturn(item);
     setReturnDetailsVisible(true);
     setReturnDetailsLoading(true);
     try {
-      let res = null;
-      try {
-        res = await API.PUT('ProductReturn/detail', { returnid: item.returnid });
-      } catch {
-        res = await API.GET(`ProductReturn/${item.returnid}`);
-      }
+       const res = await API.GET(`ProductReturn/detail?returnid=${encodeURIComponent(item.returnid)}`);
 
       setSelectedReturnDetail({
         Header: res?.Header || null,
@@ -493,13 +547,12 @@ const MyOrdersScreen = () => {
         const orderId = String(item?.productorderid || item?.orderid || '').toLowerCase();
         const status = String(item?.orderstatus || '').toLowerCase();
         const customer = String(item?.name || item?.username || '').toLowerCase();
-        const product = String(item?.productname || item?.product || '').toLowerCase();
 
         return (
           orderId.includes(query) ||
           status.includes(query) ||
           customer.includes(query) ||
-          product.includes(query) ||
+          matchesOrderProduct(item, query) ||
           matchesCustomerPhone(item, query)
         );
       });
@@ -650,6 +703,9 @@ const MyOrdersScreen = () => {
   const timeline = [...rawTimeline].sort(
     (a, b) => parseTimestamp(a?.changedtime) - parseTimestamp(b?.changedtime)
   );
+
+  const dailyMilkBookings = dailyMilkSummary?.phaseInfo?.activeBookings || [];
+  const dailyMilkPhase = dailyMilkSummary?.phaseInfo?.phase || null;
 
   if (loading && !refreshing) {
     return (
@@ -847,6 +903,89 @@ const MyOrdersScreen = () => {
         }
         showsVerticalScrollIndicator={false}
       >
+        {!isallorders &&
+        dailyMilkBookings.length > 0 &&
+        ['active', 'future'].includes(dailyMilkPhase) ? (
+          <View className="mb-2 bg-white rounded-2xl border border-cyan-200 p-3">
+            <View className="flex-row items-center justify-between">
+              <View className="flex-row items-center flex-1">
+                <View className="w-9 h-9 rounded-full bg-cyan-50 items-center justify-center">
+                  <Icon name="local-drink" size={20} color="#0891B2" />
+                </View>
+                <View className="ml-2 flex-1">
+                  <Text className="text-sm font-bold text-gray-900">
+                    Daily Milk Subscription
+                  </Text>
+                  <Text className="text-[10px] text-gray-500 mt-0.5">
+                    {dailyMilkPhase === 'active'
+                      ? `${dailyMilkBookings.length} active booking${dailyMilkBookings.length === 1 ? '' : 's'}`
+                      : `${dailyMilkBookings.length} upcoming booking${dailyMilkBookings.length === 1 ? '' : 's'}`}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={openDailyMilkManager}
+                activeOpacity={0.85}
+                className="flex-row items-center rounded-full bg-cyan-50 border border-cyan-200 px-2.5 py-1.5"
+              >
+                <Text className="text-[10px] font-bold text-cyan-700">Open</Text>
+                <Icon name="chevron-right" size={14} color="#0E7490" />
+              </TouchableOpacity>
+            </View>
+
+            {dailyMilkBookings.slice(0, 3).map((booking, idx) => {
+              const isActive = dailyMilkPhase === 'active';
+
+              return (
+                <View
+                  key={booking?.transid || `${booking?.productid || 'milk'}-${idx}`}
+                  className="mt-2 rounded-xl border border-gray-100 bg-gray-50 p-2.5"
+                >
+                  <View className="flex-row items-center justify-between">
+                    <Text
+                      className="text-xs font-bold text-gray-900 flex-1 mr-2"
+                      numberOfLines={1}
+                    >
+                      {booking?.productname || 'Daily Milk'}
+                    </Text>
+                    <View
+                      className={`px-2 py-0.5 rounded-full border ${isActive
+                        ? 'bg-emerald-50 border-emerald-200'
+                        : 'bg-amber-50 border-amber-200'
+                        }`}
+                    >
+                      <Text
+                        className={`text-[10px] font-bold ${isActive ? 'text-emerald-700' : 'text-amber-700'
+                          }`}
+                      >
+                        {isActive ? 'Active' : 'Upcoming'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text className="text-[11px] text-gray-600 mt-1">
+                    {`${Number(booking?.quantity || 0).toFixed(1)} L • ₹${Number(booking?.price || 0).toFixed(2)}/L • ${booking?.deliverytype || 'Delivery'}`}
+                  </Text>
+                  <Text className="text-[11px] text-gray-600 mt-0.5">
+                    {formatDisplayDate(booking?.bookingstartdate)} –{' '}
+                    {formatDisplayDate(booking?.bookingenddate)}
+                  </Text>
+                </View>
+              );
+            })}
+
+            {dailyMilkBookings.length > 3 ? (
+              <TouchableOpacity
+                onPress={openDailyMilkManager}
+                className="mt-2 items-center py-1"
+              >
+                <Text className="text-[11px] font-bold text-cyan-700">
+                  View all {dailyMilkBookings.length} bookings
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
+
         {!isallorders ? (
           <View className="mb-2 bg-white rounded-2xl border border-gray-200 p-3">
             <View className="flex-row items-center justify-between">

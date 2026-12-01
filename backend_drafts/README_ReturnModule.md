@@ -12,7 +12,7 @@ This folder contains ready-to-copy backend drafts for Product Return flow.
    1. `001_create_product_return_tables.sql`
    2. `002_create_product_return_sps.sql`
 2. Mount route in your server:
-   - `app.use('/API/DearBasket/ProductReturn', require('./routes/Orders/ProductReturn'));`
+   - `app.use('/API/DEARBASKET/ProductReturn', require('./routes/Orders/ProductReturn'));`
 3. Update db path import if needed:
    - `require('../config/db_dearbasket')` in route file may need path adjustment.
 

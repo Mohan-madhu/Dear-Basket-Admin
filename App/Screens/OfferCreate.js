@@ -24,6 +24,19 @@ import { MaterialIcons } from '@expo/vector-icons';
 
 const { width } = Dimensions.get('window');
 
+const formatLocalDate = (date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
+const parseNumericInput = (value) => {
+    if (value === undefined || value === null || String(value).trim() === '') return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : NaN;
+};
+
 const OfferCreationPage = () => {
     const { setLoading } = useLoading();
     const [offerTitle, setOfferTitle] = useState("");
@@ -67,11 +80,37 @@ const OfferCreationPage = () => {
             Toaster.errortop("Offer title is required");
             return false;
         }
-        if (!offerValue) {
+        const numericOfferValue = parseNumericInput(offerValue);
+        if (numericOfferValue === null || Number.isNaN(numericOfferValue)) {
             Toaster.errortop("Offer value is required");
             return false;
         }
-        if (endDate <= startDate) {
+        if (offerType === 'Discount' && (numericOfferValue < 0 || numericOfferValue > 100)) {
+            Toaster.errortop("Discount must be between 0 and 100");
+            return false;
+        }
+        if (offerType !== 'Discount' && numericOfferValue < 0) {
+            Toaster.errortop("Offer value must be a valid non-negative number");
+            return false;
+        }
+        for (const [value, label] of [[minOrderValue, "Minimum order value"], [maxDiscount, "Maximum discount amount"]]) {
+            const parsed = parseNumericInput(value);
+            if (Number.isNaN(parsed) || (parsed !== null && parsed < 0)) {
+                Toaster.errortop(`${label} must be a valid non-negative number`);
+                return false;
+            }
+        }
+        const numericUsageLimit = parseNumericInput(usageLimit);
+        if (Number.isNaN(numericUsageLimit) || (numericUsageLimit !== null && (!Number.isInteger(numericUsageLimit) || numericUsageLimit < 1))) {
+            Toaster.errortop("Usage limit must be a valid positive integer");
+            return false;
+        }
+        const numericUsageCount = parseNumericInput(usageCount);
+        if (Number.isNaN(numericUsageCount) || (numericUsageCount !== null && (!Number.isInteger(numericUsageCount) || numericUsageCount < 0))) {
+            Toaster.errortop("Usage count must be a valid non-negative integer");
+            return false;
+        }
+        if (formatLocalDate(endDate) <= formatLocalDate(startDate)) {
             Toaster.errortop("End date must be after start date");
             return false;
         }
@@ -82,7 +121,7 @@ const OfferCreationPage = () => {
         return date.toLocaleDateString('en', {
             year: 'numeric',
             month: 'short',
-            day: 'numeric', timeZone: 'UTC'
+            day: 'numeric'
         });
     };
 
@@ -97,14 +136,14 @@ const OfferCreationPage = () => {
             offertitle: offerTitle,
             offerdescription: offerDescription,
             offertype: offerType,
-            offervalue: offerValue,
-            minordervalue: minOrderValue || 0,
-            maxdiscountamount: maxDiscount || 0,
-            startdate: startDate.toISOString(),
-            enddate: endDate.toISOString(),
+            offervalue: parseNumericInput(offerValue),
+            minordervalue: parseNumericInput(minOrderValue) ?? 0,
+            maxdiscountamount: parseNumericInput(maxDiscount) ?? 0,
+            startdate: formatLocalDate(startDate),
+            enddate: formatLocalDate(endDate),
             isactive: isActive,
-            usagelimit: usageLimit || null,
-            usagecount: usageCount || 0,
+            usagelimit: parseNumericInput(usageLimit),
+            usagecount: parseNumericInput(usageCount) ?? 0,
             rcu: CURRENT_USER ? CURRENT_USER : "system",
         };
 

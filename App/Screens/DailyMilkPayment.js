@@ -5,8 +5,6 @@ import {
     ScrollView,
     TouchableOpacity,
     Alert,
-    Modal,
-    TextInput,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { API } from '../../App_Utils/Services/APIService';
@@ -14,6 +12,7 @@ import Storage from '../../App_Utils/Services/StorageService';
 import { useLoading } from '../../App_Utils/Contexts/LoadingContext';
 import { createLogger } from '../../App_Utils/Utils/logger';
 import { Ionicons } from '@expo/vector-icons';
+import { payWithRazorpay } from '../../App_Utils/Services/RazorpayService';
 
 const DailyMilkPayment = () => {
     const navigation = useNavigation();
@@ -22,21 +21,12 @@ const DailyMilkPayment = () => {
 
     const [userData, setUserData] = useState(null);
     const [paymentData, setPaymentData] = useState([]);
-    const [selectedPayment, setSelectedPayment] = useState(null);
-    const [paymentModalVisible, setPaymentModalVisible] = useState(false);
-    const [confirmationModalVisible, setConfirmationModalVisible] = useState(false);
-    const [paymentMethod, setPaymentMethod] = useState('');
-    const [paymentAmount, setPaymentAmount] = useState('');
     const [expandedPaymentKey, setExpandedPaymentKey] = useState(null);
+    const [processingPaymentKey, setProcessingPaymentKey] = useState(null);
 
     const toAmount = (value) => {
         const amount = Number(value);
         return Number.isFinite(amount) ? amount : 0;
-    };
-
-    const isPaidStatus = (value) => {
-        const normalized = String(value ?? "").trim().toLowerCase();
-        return normalized === "1" || normalized === "paid" || normalized === "completed";
     };
 
     const getPaymentState = (item) => {
@@ -49,8 +39,7 @@ const DailyMilkPayment = () => {
         const balanceAmount = Math.max(payableAmount - paidAmount, 0);
         const hasDue = balanceAmount > 0.009;
         const hasReceivedMilk = payableAmount > 0.009;
-        const paymentStatusPaid = isPaidStatus(item?.payment_status1 ?? item?.payment_status ?? item?.paid);
-        const isPaid = hasReceivedMilk && (paymentStatusPaid || paidAmount >= payableAmount - 0.009);
+        const isPaid = hasReceivedMilk && paidAmount >= payableAmount - 0.009;
 
         return {
             bookedAmount,
@@ -142,51 +131,33 @@ const DailyMilkPayment = () => {
         getUserData();
     }, []);
 
-    const handlePay = (item) => {
+    const handlePay = async (item) => {
+        const bookingId = item?.dailymilkstatusid;
         const { balanceAmount } = getPaymentState(item);
+        if (!bookingId || !userData?.transid || balanceAmount < 0.01) {
+            Alert.alert("Payment unavailable", "There is no payable Daily Milk balance for this booking.");
+            return;
+        }
+        if (processingPaymentKey) return;
 
-        setSelectedPayment(item);
-        setPaymentAmount(balanceAmount.toFixed(2));
-        setPaymentModalVisible(true);
-    };
-
-    const handlePaymentMethodSelect = (method) => {
-        setPaymentMethod(method);
-        setConfirmationModalVisible(true);
-    };
-
-    const processPayment = async () => {
-
-        console.log("Processing payment for:", selectedPayment);
-        if (!selectedPayment) return;
-
+        setProcessingPaymentKey(getPaymentKey(item, 0));
         try {
-            setLoading(true, "Processing payment...");
-
-            const paymentPayload = {
-                transid: selectedPayment.dailymilkstatusid,     // booking transid
-                payment_mode: paymentMethod,          // e.g., CASH / ONLINE
-                totalamount: parseFloat(paymentAmount),
-                paidamount: parseFloat(paymentAmount)
-            };
-
-            log("Payment payload:", paymentPayload);
-
-            const response = await API.PUT("DailyMilkBooking/DailyMilkMarkPaid", paymentPayload);
-
-            if (response.message === "Daily milk booking marked as paid successfully.") {
-                Alert.alert("Success", "Payment processed successfully!");
-                setPaymentModalVisible(false);
-                setConfirmationModalVisible(false);
-                fetchPaymentData(userData?.transid);
-            } else {
-                Alert.alert("Error", response.message || "Payment failed");
+            const result = await payWithRazorpay({
+                orderType: "DAILYMILK_BALANCE",
+                orderId: bookingId,
+                userData,
+                description: `Daily Milk delivered balance ${bookingId}`,
+            });
+            if (result?.verification?.success) {
+                Alert.alert("Payment successful", "Your Daily Milk balance has been updated.");
+                await fetchPaymentData(userData.transid);
             }
         } catch (error) {
-            log("Payment error:", error);
-            Alert.alert("Error", "Payment processing failed");
+            log("Razorpay Daily Milk balance payment error:", error);
+            const title = error?.stage === "verify" ? "Payment confirmation pending" : "Payment not completed";
+            Alert.alert(title, error?.message || "Please check the payment status and try again.");
         } finally {
-            setLoading(false);
+            setProcessingPaymentKey(null);
         }
     };
 
@@ -407,10 +378,13 @@ const DailyMilkPayment = () => {
                 {!isPaid && hasDue && (
                     <TouchableOpacity
                         onPress={() => handlePay(item)}
-                        className="bg-orange-500 py-3 rounded-lg mt-4"
+                        disabled={processingPaymentKey !== null}
+                        className={`py-3 rounded-lg mt-4 ${processingPaymentKey !== null ? 'bg-orange-300' : 'bg-orange-500'}`}
                     >
                         <Text className="text-white text-center font-bold text-lg">
-                            Pay Now - ₹{formatAmount(balanceAmount)}
+                            {processingPaymentKey === getPaymentKey(item, index)
+                                ? "Opening Razorpay..."
+                                : `Pay via Razorpay - ₹${formatAmount(balanceAmount)}`}
                         </Text>
                     </TouchableOpacity>
                 )}
@@ -466,95 +440,6 @@ const DailyMilkPayment = () => {
                 )}
             </ScrollView>
 
-            {/* Payment Method Modal */}
-            <Modal
-                visible={paymentModalVisible}
-                transparent={true}
-                animationType="slide"
-                onRequestClose={() => setPaymentModalVisible(false)}
-            >
-                <View className="flex-1 bg-black bg-opacity-50 justify-center items-center p-4">
-                    <View className="bg-white w-full max-w-md rounded-xl p-6">
-                        <Text className="text-xl font-bold text-gray-900 mb-4">
-                            Payment Details
-                        </Text>
-
-                        <View className="mb-4">
-                            <Text className="text-gray-600 mb-2">Amount to Pay:</Text>
-                            <TextInput
-                                value={paymentAmount}
-                                onChangeText={setPaymentAmount}
-                                keyboardType="numeric"
-                                className="border border-gray-300 rounded-lg p-3 text-lg font-bold text-gray-900"
-                                editable={false}
-                            />
-                        </View>
-
-                        <Text className="text-gray-600 mb-3">Select Payment Method:</Text>
-
-                        <TouchableOpacity
-                            onPress={() => handlePaymentMethodSelect('GPay')}
-                            className="flex-row items-center bg-blue-50 border border-blue-200 rounded-lg p-4 mb-3"
-                        >
-                            <Ionicons name="phone-portrait-outline" size={24} color="#4285F4" />
-                            <Text className="ml-3 text-lg font-semibold text-blue-700">GPay</Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                            onPress={() => handlePaymentMethodSelect('Cash')}
-                            className="flex-row items-center bg-green-50 border border-green-200 rounded-lg p-4"
-                        >
-                            <Ionicons name="cash-outline" size={24} color="#0F9D58" />
-                            <Text className="ml-3 text-lg font-semibold text-green-700">Cash</Text>
-                        </TouchableOpacity>
-
-                        <View className="flex-row justify-between mt-6">
-                            <TouchableOpacity
-                                onPress={() => setPaymentModalVisible(false)}
-                                className="flex-1 mr-2 bg-gray-200 py-3 rounded-lg"
-                            >
-                                <Text className="text-center font-semibold text-gray-700">Cancel</Text>
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </View>
-            </Modal>
-
-            {/* Confirmation Modal */}
-            <Modal
-                visible={confirmationModalVisible}
-                transparent={true}
-                animationType="slide"
-                onRequestClose={() => setConfirmationModalVisible(false)}
-            >
-                <View className="flex-1 bg-black bg-opacity-50 justify-center items-center p-4">
-                    <View className="bg-white w-full max-w-md rounded-xl p-6">
-                        <Text className="text-xl font-bold text-gray-900 mb-2">
-                            Confirm Payment
-                        </Text>
-
-                        <Text className="text-gray-600 mb-4">
-                            Are you sure you want to proceed with {paymentMethod} payment of ₹{paymentAmount}?
-                        </Text>
-
-                        <View className="flex-row justify-between space-x-3">
-                            <TouchableOpacity
-                                onPress={() => setConfirmationModalVisible(false)}
-                                className="flex-1 bg-gray-200 py-3 rounded-lg"
-                            >
-                                <Text className="text-center font-semibold text-gray-700">No, Cancel</Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                onPress={processPayment}
-                                className="flex-1 bg-green-500 py-3 rounded-lg"
-                            >
-                                <Text className="text-center font-semibold text-white">Yes, Proceed</Text>
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </View>
-            </Modal>
         </View>
     );
 };

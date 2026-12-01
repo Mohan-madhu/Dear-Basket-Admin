@@ -17,7 +17,8 @@ import NetInfo, { useNetInfo } from "@react-native-community/netinfo";
 import NoInternetScreen from "./App_Utils/UI/NoInternetScreen";
 import ErrorScreen from "./App_Utils/UI/ErrorScreen";
 import GlobalErrorBoundary from "./App_Utils/UI/GlobalErrorBoundary";
-import DailyMilkDeliveryPromiseBanner from "./App/Components/DailyMilkDeliveryPromiseBanner";
+// Loaded lazily after navigation initialization; a startup import failure must
+// not prevent React Native from registering the root surface.
 
 // ✅ NEW: Paper + dates locale
 import { Provider as PaperProvider } from "react-native-paper";
@@ -115,7 +116,6 @@ export default function App() {
                   onError={(error) => setGlobalError(error)}
                   onRetry={() => setGlobalError(null)}
                 >
-                  <DailyMilkDeliveryPromiseBanner route={currentRoute} />
                   <NavigationContainer
                     ref={navigationRef}
                     onReady={() => {

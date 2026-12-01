@@ -2,6 +2,12 @@ const express = require('express');
 const router = express.Router();
 const { pool, poolConnect, sql } = require('../../config/db_dearbasket');
 
+const parseNumericValue = (value) => {
+  if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) return null;
+  const parsed = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : NaN;
+};
+
 // GET all Offers
 router.get('/', async (req, res, next) => {
   try {
@@ -233,53 +239,33 @@ router.post('/', async (req, res, next) => {
       });
     }
 
-    // Validate numeric fields
-    if (offervalue !== undefined && offervalue !== null) {
-      if (isNaN(parseFloat(offervalue)) || offervalue < 0) {
-        return res.status(400).json({
-          message: "Offer value must be a valid non-negative number."
-        });
-      }
+    // Validate numeric fields strictly before binding them to SQL types.
+    const offerValueNumber = parseNumericValue(offervalue);
+    if (Number.isNaN(offerValueNumber) || (offerValueNumber !== null && offerValueNumber < 0)) {
+      return res.status(400).json({ message: "Offer value must be a valid non-negative number." });
     }
-
-    // if (minordervalue !== undefined && minordervalue !== null) {
-    //   if (isNaN(parseFloat(minordervalue)) || minordervalue < 0) {
-    //     return res.status(400).json({
-    //       message: "Minimum order value must be a valid non-negative number."
-    //     });
-    //   }
-    // }
-
-    // if (maxdiscountamount !== undefined && maxdiscountamount !== null) {
-    //   if (isNaN(parseFloat(maxdiscountamount)) || maxdiscountamount < 0) {
-    //     return res.status(400).json({
-    //       message: "Maximum discount amount must be a valid non-negative number."
-    //     });
-    //   }
-    // }
-
-    // if (usagelimit !== undefined && usagelimit !== null) {
-    //   if (isNaN(parseInt(usagelimit)) || usagelimit < 1) {
-    //     return res.status(400).json({
-    //       message: "Usage limit must be a valid positive integer."
-    //     });
-    //   }
-    // }
-
-    // if (usagecount !== undefined && usagecount !== null) {
-    //   if (isNaN(parseInt(usagecount)) || usagecount < 0) {
-    //     return res.status(400).json({
-    //       message: "Usage count must be a valid non-negative integer."
-    //     });
-    //   }
-    // }
-
-    // // Business rule validation
-    // if (usagecount !== undefined && usagelimit !== undefined && usagecount > usagelimit) {
-    //   return res.status(400).json({
-    //     message: "Usage count cannot exceed usage limit."
-    //   });
-    // }
+    if (offertype === 'Discount' && offerValueNumber !== null && offerValueNumber > 100) {
+      return res.status(400).json({ message: "Discount offer value must be between 0 and 100." });
+    }
+    const minOrderValueNumber = parseNumericValue(minordervalue);
+    if (Number.isNaN(minOrderValueNumber) || (minOrderValueNumber !== null && minOrderValueNumber < 0)) {
+      return res.status(400).json({ message: "Minimum order value must be a valid non-negative number." });
+    }
+    const maxDiscountNumber = parseNumericValue(maxdiscountamount);
+    if (Number.isNaN(maxDiscountNumber) || (maxDiscountNumber !== null && maxDiscountNumber < 0)) {
+      return res.status(400).json({ message: "Maximum discount amount must be a valid non-negative number." });
+    }
+    const usageLimitNumber = parseNumericValue(usagelimit);
+    if (Number.isNaN(usageLimitNumber) || (usageLimitNumber !== null && (!Number.isInteger(usageLimitNumber) || usageLimitNumber < 1))) {
+      return res.status(400).json({ message: "Usage limit must be a valid positive integer." });
+    }
+    const usageCountNumber = parseNumericValue(usagecount);
+    if (Number.isNaN(usageCountNumber) || (usageCountNumber !== null && (!Number.isInteger(usageCountNumber) || usageCountNumber < 0))) {
+      return res.status(400).json({ message: "Usage count must be a valid non-negative integer." });
+    }
+    if (usageLimitNumber !== null && usageCountNumber !== null && usageCountNumber > usageLimitNumber) {
+      return res.status(400).json({ message: "Usage count cannot exceed usage limit." });
+    }
 
     // Generate unique offerid if not provided
     await poolConnect;
@@ -290,14 +276,14 @@ router.post('/', async (req, res, next) => {
       .input('offertitle', sql.NVarChar(200), offertitle)
       .input('offerdescription', sql.NVarChar(500), offerdescription || null)
       .input('offertype', sql.NVarChar(50), offertype)
-      .input('offervalue', sql.Decimal(10, 2), offervalue || null)
-      .input('minordervalue', sql.Decimal(10, 2), minordervalue || null)
-      .input('maxdiscountamount', sql.Decimal(10, 2), maxdiscountamount || null)
+      .input('offervalue', sql.Decimal(10, 2), offerValueNumber)
+      .input('minordervalue', sql.Decimal(10, 2), minOrderValueNumber)
+      .input('maxdiscountamount', sql.Decimal(10, 2), maxDiscountNumber)
       .input('startdate', sql.DateTime2(7), startdate)
       .input('enddate', sql.DateTime2(7), enddate)
       .input('isactive', sql.Bit, isactive !== undefined ? isactive : true)
-      .input('usagelimit', sql.Int, usagelimit || null)
-      .input('usagecount', sql.Int, usagecount !== undefined ? usagecount : 0)
+      .input('usagelimit', sql.Int, usageLimitNumber)
+      .input('usagecount', sql.Int, usageCountNumber !== null ? usageCountNumber : 0)
       .input('rcu', sql.VarChar(sql.MAX), rcu)
       .query(`
         INSERT INTO tbl_offers

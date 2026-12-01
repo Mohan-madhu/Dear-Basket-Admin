@@ -5,7 +5,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  Alert,
   Animated,
   Easing,
   KeyboardAvoidingView,
@@ -166,10 +165,12 @@ const NewUser = () => {
   const [mobile, setMobile] = useState("");
   const [usertype, setUsertype] = useState("USER");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [fileInfo, setFileInfo] = useState(null);
   const [profileImage, setProfileImage] = useState(null);
   const [showDOBPicker, setShowDOBPicker] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const isSubmittingRef = useRef(false);
 
@@ -236,6 +237,21 @@ const NewUser = () => {
       return false;
     }
 
+    if (password.trim().length < 6) {
+      Toaster.errortop("Password must be at least 6 characters");
+      return false;
+    }
+
+    if (!confirmPassword.trim()) {
+      Toaster.errortop("Please confirm your password");
+      return false;
+    }
+
+    if (password !== confirmPassword) {
+      Toaster.errortop("Passwords do not match");
+      return false;
+    }
+
     return true;
   };
 
@@ -280,11 +296,8 @@ const NewUser = () => {
       const res = await API.POST("UserSignUp", payload);
 
       if (res?.Message === "User inserted successfully.") {
-        Alert.alert(
-          "User Created",
-          `Username: ${mobile.trim()}\nPassword: ${password.trim()}`,
-          [{ text: "OK", onPress: () => nav.goBack() }]
-        );
+        Toaster.successtop("User created successfully");
+        nav.goBack();
       } else {
         Toaster.errortop(res?.Message || "Failed to create user");
       }
@@ -490,6 +503,24 @@ const NewUser = () => {
               <TouchableOpacity onPress={() => setShowPassword((p) => !p)}>
                 <Ionicons
                   name={showPassword ? "eye-off-outline" : "eye-outline"}
+                  size={20}
+                  color="#6b7280"
+                />
+              </TouchableOpacity>
+            }
+          />
+
+          <Field
+            label="Confirm Password *"
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+            placeholder="Re-enter password"
+            secureTextEntry={!showConfirmPassword}
+            leftIcon="lock-outline"
+            rightElement={
+              <TouchableOpacity onPress={() => setShowConfirmPassword((p) => !p)}>
+                <Ionicons
+                  name={showConfirmPassword ? "eye-off-outline" : "eye-outline"}
                   size={20}
                   color="#6b7280"
                 />

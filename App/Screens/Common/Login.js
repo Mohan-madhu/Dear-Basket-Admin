@@ -69,7 +69,7 @@ export default function LoginScreen({ navigation }) {
       setLoading(true, "Checking the Credentials");
 
       if (!phone || !password) {
-        Alert.alert("Error", "Please enter phone number and password");
+        Toaster.errortop("Please enter phone number and password");
         setLoading(false);
         if (!phone) {
           setTimeout(() => phoneRef.current?.focus(), 0);
@@ -81,23 +81,18 @@ export default function LoginScreen({ navigation }) {
 
       // Validate phone number length
       if (phone.length !== 10) {
-        Alert.alert("Error", "Please enter a valid 10-digit phone number");
+        Toaster.errortop("Please enter a valid 10-digit phone number");
         setLoading(false);
         setTimeout(() => phoneRef.current?.focus(), 0);
         return;
       }
 
-      console.log("Logging in with:", phone, password);
       const payload = {
         username: phone,
         password: password,
       };
 
-      console.log(payload);
-
       var res = await API.POST("Login", payload);
-      console.log(res);
-
       if (res.Message.toLowerCase() === "login successful") {
         const account = res.Response?.[0];
         const isDisabled = Number(account?.status) !== 1;
@@ -112,12 +107,16 @@ export default function LoginScreen({ navigation }) {
               : "Unable to login. Please contact admin.";
 
           Toaster.errortop(message);
-          Alert.alert("Login Blocked", message);
           setTimeout(() => phoneRef.current?.focus(), 0);
           return;
         }
 
+        if (!res.accessToken) {
+          throw new Error("Login response did not include a secure access token.");
+        }
+
         dispatch(clearCart());
+        await Storage.storeData("ACCESS_TOKEN", res.accessToken);
         await Storage.storeData("USER", account.name);
         await Storage.storeData("USERID", account.transid);
         await Storage.storeData("ROLE", account.usertype);
@@ -132,8 +131,12 @@ export default function LoginScreen({ navigation }) {
             navigation.replace("AdminDashboardScreen");
             break;
           case "PARTNER":
-            Toaster.errortop("Partner login is not supported.");
-            Alert.alert("Info", "Partner login is not supported in this app.");
+            await Storage.removeData("USER");
+            await Storage.removeData("USERID");
+            await Storage.removeData("ROLE");
+            await Storage.removeData("DATA");
+            await Storage.removeData("ACCESS_TOKEN");
+            Toaster.errortop("Partner login is not supported in this app.");
             //navigation.replace("PartnerDashboard");
             break;
           default:
@@ -148,7 +151,7 @@ export default function LoginScreen({ navigation }) {
     } catch (err) {
       setLoading(false);
       console.log(err);
-      Alert.alert("Error", getUserFacingErrorMessage(err, "Login failed. Please try again."));
+      Toaster.errortop(getUserFacingErrorMessage(err, "Login failed. Please try again."));
       setTimeout(() => phoneRef.current?.focus(), 0);
     } finally {
       setLoading(false);
@@ -159,19 +162,10 @@ export default function LoginScreen({ navigation }) {
 
   const handleForgotPassword = () => {
     try {
-      const state = navigation?.getState?.();
-      const routeNames = state?.routeNames || [];
-      if (routeNames.includes("ForgotPassword")) {
-        navigation.navigate("ForgotPassword");
-        return;
-      }
-      Alert.alert(
-        "Not Available",
-        "Forgot Password screen is not configured in this build."
-      );
+      navigation.navigate("ForgotPassword", { source: "Dear Basket" });
     } catch (error) {
       console.error("Forgot password navigation error:", error);
-      Alert.alert("Error", "Unable to open Forgot Password right now.");
+      Toaster.errortop("Unable to open Forgot Password right now.");
     }
   };
 

@@ -51,6 +51,16 @@ export default function AdminPregnancyApproval({ navigation }) {
         'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
     ];
 
+    const toLocalYMD = (date) => {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    };
+
+    const lastDayOfMonth = (year, month) =>
+        toLocalYMD(new Date(Number(year), Number(month), 0));
+
     // Fetch all applications (admin can see all)
     const fetchApplications = async () => {
         setLoading(true, "Fetching Pregnancy Applications");
@@ -196,8 +206,11 @@ export default function AdminPregnancyApproval({ navigation }) {
                                 applicationstatus: 1,
                                 approveddate: new Date().toISOString(),
                                 isbenefitsactive: true,
-                                benefitsstartdate: new Date().toISOString().split('T')[0],
-                                benefitsenddate: `${app.rawData.expectedendyear}-${String(app.rawData.expectedendmonth).padStart(2, '0')}-01`,
+                                benefitsstartdate: toLocalYMD(new Date()),
+                                benefitsenddate: lastDayOfMonth(
+                                    app.rawData.expectedendyear,
+                                    app.rawData.expectedendmonth
+                                ),
                                 lcm: userData.name
                             });
 
@@ -235,7 +248,7 @@ export default function AdminPregnancyApproval({ navigation }) {
         try {
             await API.PUT("PregnancyApplication", {
                 action: "updateStatus",
-                transid: app.transid,
+                transid: selectedApplication.transid,
                 applicationstatus: 2,
                 rejecteddate: new Date().toISOString(),
                 rejectionreason: rejectionReason,
@@ -254,7 +267,6 @@ export default function AdminPregnancyApproval({ navigation }) {
             setSelectedApplication(null);
             setRejectionReason('');
 
-            Alert.alert("Error", Message || "Failed to reject application");
 
         } catch (err) {
             console.error("Error rejecting application:", err);

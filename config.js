@@ -1,15 +1,26 @@
 // Global Configuration
 // To change the backend URL, modify only this file
 
+// Local backend switch for development/testing.
+// Set to true and run `adb reverse tcp:15000 tcp:15000` for a USB device/emulator,
+// or replace localhost with your computer's LAN IP (for example 192.168.1.10).
+// Release builds ignore this switch and always use the production URL.
+const USE_LOCAL_API = true && __DEV__;
+const LOCAL_API_BASE = "http://localhost:15000/API/DEARBASKET";
+
 export const Config = {
-  // Backend API base URL
-   BASE_URL: "https://dev.dine360.ca/backend",
+  // Backend API base URL (used for uploaded images)
+   BASE_URL: "https://git-pipeline.metatronhost.in/node",
    //BASE_URL: "http://82.25.105.135:15000",
-  
+   
   // API endpoint
-  API_URL: "https://dev.dine360.ca/backend/API/DearBasket",
-//  API_URL: "http://82.25.105.135:15000/API/DearBasket",
-  DEAR_KITCHEN_API_URL: "https://dev.dine360.ca/backend/API/DearBasket/DearKitchen",
+  API_URL: USE_LOCAL_API
+    ? LOCAL_API_BASE
+    : "https://git-pipeline.metatronhost.in/node/API/DEARBASKET",
+//  API_URL: "http://82.25.105.135:15000/API/DEARBASKET",
+  DEAR_KITCHEN_API_URL: USE_LOCAL_API
+    ? `${LOCAL_API_BASE}/DearKitchen`
+    : "https://git-pipeline.metatronhost.in/node/API/DEARBASKET/DearKitchen",
    FAST_DELIVERY_PARTNER_PAYOUT_PER_ORDER: 50,
    NORMAL_DELIVERY_CHARGE: 20,
    NORMAL_DELIVERY_TAX_PERCENTAGE: 0,

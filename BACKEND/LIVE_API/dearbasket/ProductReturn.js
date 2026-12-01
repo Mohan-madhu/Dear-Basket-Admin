@@ -93,7 +93,6 @@ const getAdminDashboard = async (req, res, next) => {
 };
 
 router.get('/admin/dashboard', getAdminDashboard);
-router.put('/admin/dashboard', getAdminDashboard);
 
 // GET admin return list
 const getAdminReturns = async (req, res, next) => {
@@ -129,7 +128,6 @@ const getAdminReturns = async (req, res, next) => {
 };
 
 router.get('/admin/list', getAdminReturns);
-router.put('/admin/list', getAdminReturns);
 
 // GET user return list
 const getUserReturns = async (req, res, next) => {
@@ -162,7 +160,6 @@ const getUserReturns = async (req, res, next) => {
 };
 
 router.get('/user/:userid', getUserReturns);
-router.put('/user/:userid', getUserReturns);
 
 // POST create return request (header + item details)
 // const createReturnRequest = async (req, res, next) => {
@@ -934,18 +931,14 @@ router.get('/:returnid', async (req, res, next) => {
   }
 });
 
-router.put('/detail', async (req, res, next) => {
+router.get('/detail', async (req, res, next) => {
   try {
     await poolConnect;
-    const returnId = req.body?.returnid;
-    if (!returnId) {
-      return res.status(400).json({ message: 'returnid is required.' });
-    }
-
-    const request = pool.request();
-    request.input('ReturnId', sql.UniqueIdentifier, returnId);
-    const result = await request.execute('dbo.sp_get_product_return_complete');
-
+    const returnId = req.query?.returnid;
+    if (!returnId) return res.status(400).json({ message: 'returnid is required.' });
+    const result = await pool.request()
+      .input('ReturnId', sql.UniqueIdentifier, returnId)
+      .execute('dbo.sp_get_product_return_complete');
     res.json({
       Header: result.recordsets?.[0]?.[0] || null,
       Details: result.recordsets?.[1] || [],

@@ -81,6 +81,7 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
   const [applications, setApplications] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingPage, setLoadingPage] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
 
   const [search, setSearch] = useState("");
@@ -121,6 +122,11 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
         }
         const rows = await fetchApplications();
         setApplications(rows);
+        setLoadError("");
+        return true;
+      } catch (error) {
+        setLoadError(getUserFacingErrorMessage(error, "Failed to load payout applications."));
+        return false;
       } finally {
         setLoadingPage(false);
         setRefreshing(false);
@@ -222,19 +228,27 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
 
   const syncKitchenPayoutOrders = async (row, status, updaterId) => {
     const orderIds = getApplicationOrderIds(row);
-    if (!orderIds.length) return;
+    if (!orderIds.length) return { orderIds: [], failedOrderIds: [] };
 
-    await Promise.all(
-      orderIds.map((orderid) =>
-        API.PUT("DearKitchen/Orders", {
+    const results = await Promise.allSettled(
+      orderIds.map(async (orderid) => {
+        await API.PUT("DearKitchen/Orders", {
           orderid,
           partnerpayoutapplicationid: row?.payoutapplicationid,
           partnerpayoutapplicationstatus: status,
           partnerpayoutpaid: status === "Paid" ? "1" : "0",
           luu: updaterId || "ADMIN",
-        }).catch(() => null)
-      )
+        });
+        return orderid;
+      })
     );
+
+    return {
+      orderIds,
+      failedOrderIds: results
+        .map((result, index) => (result.status === "rejected" ? orderIds[index] : null))
+        .filter(Boolean),
+    };
   };
 
   const runAction = async (label, apiPath, payload, row = null, kitchenStatus = null) => {
@@ -242,17 +256,34 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
       setActionLoading(true);
       loadingRef.current?.(true, `${label}...`);
       await API.PUT(apiPath, payload);
+      let kitchenSync = { orderIds: [], failedOrderIds: [] };
       if (row && kitchenStatus) {
-        await syncKitchenPayoutOrders(row, kitchenStatus, payload?.luu);
+        kitchenSync = await syncKitchenPayoutOrders(row, kitchenStatus, payload?.luu);
       }
       await loadAll(false);
       if (selectedApplication?.payoutapplicationid === payload?.payoutapplicationid) {
-        const updated = (await fetchApplications()).find(
-          (x) => x?.payoutapplicationid === payload?.payoutapplicationid
-        );
-        if (updated) setSelectedApplication(updated);
+        try {
+          const updated = (await fetchApplications()).find(
+            (x) => x?.payoutapplicationid === payload?.payoutapplicationid
+          );
+          if (updated) setSelectedApplication(updated);
+        } catch (error) {
+          setLoadError(getUserFacingErrorMessage(error, "Payout action succeeded, but the list could not be refreshed."));
+        }
       }
-      Alert.alert("Success", `${label} successful.`);
+      if (kitchenSync.failedOrderIds.length === kitchenSync.orderIds.length && kitchenSync.orderIds.length) {
+        Alert.alert(
+          "Kitchen sync failed",
+          `${label} succeeded, but all ${kitchenSync.orderIds.length} DearKitchen order syncs failed.`
+        );
+      } else if (kitchenSync.failedOrderIds.length) {
+        Alert.alert(
+          "Partial success",
+          `${label} succeeded, but ${kitchenSync.failedOrderIds.length} of ${kitchenSync.orderIds.length} DearKitchen order syncs failed.`
+        );
+      } else {
+        Alert.alert("Success", `${label} successful.`);
+      }
     } catch (error) {
       Alert.alert("Error", getUserFacingErrorMessage(error, `Failed to ${label.toLowerCase()}.`));
     } finally {
@@ -472,6 +503,19 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#2563eb"]} />}
         showsVerticalScrollIndicator={false}
       >
+        {loadError ? (
+          <View style={{ backgroundColor: "#fff1f2", borderWidth: 1, borderColor: "#fecdd3", borderRadius: 14, padding: 12, marginBottom: 12 }}>
+            <Text style={{ color: "#be123c", fontSize: 12, fontWeight: "700" }}>{loadError}</Text>
+            <TouchableOpacity
+              onPress={() => loadAll(true)}
+              disabled={loadingPage}
+              style={{ alignSelf: "flex-start", marginTop: 8, backgroundColor: "#be123c", borderRadius: 9, paddingHorizontal: 12, paddingVertical: 7 }}
+            >
+              <Text style={{ color: "white", fontSize: 12, fontWeight: "800" }}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" }}>
           <View style={{ width: "48.5%", backgroundColor: "white", borderWidth: 1, borderColor: "#e5e7eb", borderRadius: 14, padding: 12, marginBottom: 8 }}>
             <Text style={{ fontSize: 11, color: "#6b7280", fontWeight: "700" }}>Applications</Text>

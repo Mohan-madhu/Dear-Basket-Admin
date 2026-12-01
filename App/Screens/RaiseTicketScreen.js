@@ -9,6 +9,7 @@ import {
   ScrollView,
   Alert,
 } from "react-native";
+import { API } from "../../App_Utils/Services/APIService";
 
 const colors = {
   background: "#F9FAFB",
@@ -149,36 +150,16 @@ export default function RaiseTicketScreen({ navigation }) {
 
   const sendEmail = async (toEmail, subject, message, isRetry = false) => {
     try {
-      const payload = {
-        smtp: {
-          host: "mail.metatronnest.com",
-          port: 587,
-          secure: false,
-          user: "admin@metatronnest.com",
-          password: "Metatron@2025"
-        },
-        from: "Dear-Basket Support <admin@metatronnest.com>",
-        to: toEmail,
-        subject: subject,
-        message: message
-      };
+      // SMTP credentials stay on the server; the app only posts the ticket content.
+      const result = await API.POST("SupportMail/send", {
+         to: toEmail,
+         subject: subject,
+         message: message,
+       });
 
-      const response = await fetch("https://mailserver.metatronnest.com/send-dynamic", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const result = await response.json();
-      return result.success;
+      return result?.success === true;
     } catch (error) {
-      console.error(`Email sending failed to ${toEmail}:`, error);
+      console.error(`Email sending failed to ${toEmail}:`, error?.message || error);
       if (!isRetry) {
         // Retry once
         console.log("Retrying email send...");

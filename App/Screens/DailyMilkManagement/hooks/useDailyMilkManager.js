@@ -36,7 +36,7 @@ export default function useDailyMilkManager({ refreshKey, setLoading }) {
   const fetchDemoOrders = useCallback(async (userid) => {
     if (!userid) return [];
     try {
-      const { Response } = await API.GET(`ProductOrder/demo-daily-milk/${userid}`);
+      const { Response } = await API.GET_FRESH(`ProductOrder/demo-daily-milk/${userid}`);
       return Array.isArray(Response) ? Response : [];
     } catch (error) {
       console.warn("DailyMilkManager demo order fetch failed:", error);
@@ -65,7 +65,7 @@ export default function useDailyMilkManager({ refreshKey, setLoading }) {
         return;
       }
 
-      const registrationRes = await API.GET(
+      const registrationRes = await API.GET_FRESH(
         `DailyMilkRegistration/CheckUserForRegistration/${user.transid}`
       );
       const registrations = Array.isArray(registrationRes?.Response)
@@ -78,7 +78,7 @@ export default function useDailyMilkManager({ refreshKey, setLoading }) {
 
       if (Number(currentRegistration?.status) === 1 && currentRegistration?.transid) {
         const [bookingRes, demoList] = await Promise.all([
-          API.GET(`DailyMilkBooking/UserBookings/${currentRegistration.transid}`),
+          API.GET_FRESH(`DailyMilkBooking/UserBookings/${currentRegistration.transid}`),
           fetchDemoOrders(user.transid),
         ]);
 

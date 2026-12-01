@@ -4,6 +4,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import "../global.css";
 import Splash from "../App/Screens/Common/Splash";
 import Login from "../App/Screens/Common/Login";
+import ForgotPassword from "../App/Screens/Common/ForgotPassword";
 import UserDashboard from "../App/Screens/UserDashboard";
 import PartnerDashboard from "../App/Screens/PartnerDashboard";
 import AdminDashboard from "../App/Screens/AdminDashboard";
@@ -65,6 +66,41 @@ import DailyMilkComplaintChatScreen from "../App/Screens/DailyMilkComplaint/Dail
 import DailyMilkComplaintAdminInboxScreen from "../App/Screens/DailyMilkComplaint/DailyMilkComplaintAdminInboxScreen";
 import PartnerApplicationApprovalScreen from "../App/Screens/PartnerApplicationApprovalScreen";
 import AdminFeatureSettingsScreen from "../App/Screens/AdminFeatureSettingsScreen";
+import DailyMilkCancellationRequestsScreen from "../App/Screens/DailyMilkCancellationRequestsScreen";
+import { withAdminRoleGuard } from "./Navigation/AdminRoleGuard";
+
+const AdminDashboardScreenGuarded = withAdminRoleGuard(AdminDashboardScreen);
+const AdminDashboardGuarded = withAdminRoleGuard(AdminDashboard);
+const NewUserGuarded = withAdminRoleGuard(NewUser);
+const ManageUsersScreenGuarded = withAdminRoleGuard(ManageUsersScreen);
+const PartnerApplicationApprovalScreenGuarded = withAdminRoleGuard(PartnerApplicationApprovalScreen);
+const AdminFeatureSettingsScreenGuarded = withAdminRoleGuard(AdminFeatureSettingsScreen);
+const DailyMilkCancellationRequestsScreenGuarded = withAdminRoleGuard(DailyMilkCancellationRequestsScreen);
+const PartnerUserMappingScreenGuarded = withAdminRoleGuard(PartnerUserMappingScreen);
+const ViewPartnerUserMappingScreenGuarded = withAdminRoleGuard(ViewPartnerUserMappingScreen);
+const ViewPartnerOrderScreenGuarded = withAdminRoleGuard(ViewPartnerOrderScreen);
+const DailyMilkRegistrationApprovalScreenGuarded = withAdminRoleGuard(DailyMilkRegistrationApprovalScreen);
+const ManageDailyMilkRegistrationScreenGuarded = withAdminRoleGuard(ManageDailyMilkRegistrationScreen);
+const ViewDailyMilkUsersGuarded = withAdminRoleGuard(ViewDailyMilkUsers);
+const OfferCreationPageGuarded = withAdminRoleGuard(OfferCreationPage);
+const ViewOffersPageGuarded = withAdminRoleGuard(ViewOffersPage);
+const ProductAndVariantScreenGuarded = withAdminRoleGuard(ProductAndVariantScreen);
+const VariantEditScreenGuarded = withAdminRoleGuard(VariantEditScreen);
+const DailyMilkAccountsManageGuarded = withAdminRoleGuard(DailyMilk_AccountsManage);
+const DailyMilkUserAccountsManageGuarded = withAdminRoleGuard(DailyMilk_User_AccountsManage);
+const DailyMilkStatusScreenGuarded = withAdminRoleGuard(DailyMilkStatusScreen);
+const DailyMilkBirthdayListGuarded = withAdminRoleGuard(DailyMilkBirthdayList);
+const AdminPregnancyApprovalGuarded = withAdminRoleGuard(AdminPregnancyApproval);
+const GroceryOrdersDashboardGuarded = withAdminRoleGuard(GroceryOrdersDashboard);
+const FastDeliveryPartnerPayoutDashboardGuarded = withAdminRoleGuard(FastDeliveryPartnerPayoutDashboard);
+const FastDeliveryPartnerPaymentApprovalScreenGuarded = withAdminRoleGuard(FastDeliveryPartnerPaymentApprovalScreen);
+const ProductReturnAdminScreenGuarded = withAdminRoleGuard(ProductReturnAdminScreen);
+const DailyMilkDashboardAdminGuarded = withAdminRoleGuard(DailyMilk_Dashboard_Admin);
+const DailyMilkProductsManageScreenGuarded = withAdminRoleGuard(DailyMilkProductsManageScreen);
+const AddKitchenPartnerScreenGuarded = withAdminRoleGuard(AddKitchenPartnerScreen);
+const ManageKitchenPartnersScreenGuarded = withAdminRoleGuard(ManageKitchenPartnersScreen);
+const EditKitchenScreenGuarded = withAdminRoleGuard(EditKitchenScreen);
+const DailyMilkComplaintAdminInboxScreenGuarded = withAdminRoleGuard(DailyMilkComplaintAdminInboxScreen);
 
 const StackNavigator = () => {
   const Stack = createNativeStackNavigator();
@@ -83,7 +119,8 @@ const StackNavigator = () => {
       {/* Common Screens */}
       <Stack.Screen name="Splash" component={Splash} />
       <Stack.Screen name="Login" component={Login} />
-      <Stack.Screen name="NewUser" component={NewUser} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPassword} />
+      <Stack.Screen name="NewUser" component={NewUserGuarded} />
 
       <Stack.Screen name="TypeListScreen" component={SidebarScreen} />
       <Stack.Screen name="ProductScreen" component={ProductScreen} />
@@ -100,46 +137,47 @@ const StackNavigator = () => {
       {/* Screens */}
       <Stack.Screen name="UserDashboard" component={UserDashboard} />
       <Stack.Screen name="PartnerDashboard" component={PartnerDashboard} />
-      <Stack.Screen name="AdminDashboard" component={AdminDashboard} />
+      <Stack.Screen name="AdminDashboard" component={AdminDashboardGuarded} />
 
       <Stack.Screen
         name="AdminDashboardScreen"
-        component={AdminDashboardScreen}
+        component={AdminDashboardScreenGuarded}
       />
 
       <Stack.Screen
         name="DailyMilkRegistrationApprovalScreen"
-        component={DailyMilkRegistrationApprovalScreen}
+        component={DailyMilkRegistrationApprovalScreenGuarded}
       />
 
       <Stack.Screen
         name="ManageDailyMilkRegistrationScreen"
-        component={ManageDailyMilkRegistrationScreen}
+        component={ManageDailyMilkRegistrationScreenGuarded}
       />
 
-      <Stack.Screen name="ManageUsersScreen" component={ManageUsersScreen} />
-      <Stack.Screen name="PartnerApplicationApproval" component={PartnerApplicationApprovalScreen} />
-      <Stack.Screen name="AdminFeatureSettings" component={AdminFeatureSettingsScreen} />
+      <Stack.Screen name="ManageUsersScreen" component={ManageUsersScreenGuarded} />
+      <Stack.Screen name="PartnerApplicationApproval" component={PartnerApplicationApprovalScreenGuarded} />
+      <Stack.Screen name="AdminFeatureSettings" component={AdminFeatureSettingsScreenGuarded} />
+      <Stack.Screen name="DailyMilkCancellationRequests" component={DailyMilkCancellationRequestsScreenGuarded} />
       <Stack.Screen
         name="PartnerUserMappingScreen"
-        component={PartnerUserMappingScreen}
+        component={PartnerUserMappingScreenGuarded}
       />
 
       <Stack.Screen
         name="ViewPartnerUserMappingScreen"
-        component={ViewPartnerUserMappingScreen}
+        component={ViewPartnerUserMappingScreenGuarded}
       />
 
 
       <Stack.Screen
         name="ViewPartnerOrderScreen"
-        component={ViewPartnerOrderScreen}
+        component={ViewPartnerOrderScreenGuarded}
       />
 
 
       <Stack.Screen
         name="ViewDailyMilkRegisteredUsersScreen"
-        component={ViewDailyMilkUsers}
+        component={ViewDailyMilkUsersGuarded}
       />
 
       <Stack.Screen
@@ -161,12 +199,12 @@ const StackNavigator = () => {
 
       <Stack.Screen
         name="OfferCreateScreen"
-        component={OfferCreationPage}
+        component={OfferCreationPageGuarded}
       />
 
       <Stack.Screen
         name="OfferViewScreen"
-        component={ViewOffersPage}
+        component={ViewOffersPageGuarded}
       />
 
 
@@ -188,18 +226,18 @@ const StackNavigator = () => {
         component={ProductViewMain}
       />
 
-      <Stack.Screen name="ProductAndVariantScreen" component={ProductAndVariantScreen} />
+      <Stack.Screen name="ProductAndVariantScreen" component={ProductAndVariantScreenGuarded} />
 
-      <Stack.Screen name="ProductVariantEditScreen" component={VariantEditScreen} />
+      <Stack.Screen name="ProductVariantEditScreen" component={VariantEditScreenGuarded} />
       <Stack.Screen name="MyOrdersScreen" component={MyOrdersScreen} />
       <Stack.Screen name="RaiseTicket" component={RaiseTicketScreen} />
-      <Stack.Screen name="DailyMilk_AccountsManage" component={DailyMilk_AccountsManage} />
-      <Stack.Screen name="DailyMilk_User_AccountsManage" component={DailyMilk_User_AccountsManage} />
-      <Stack.Screen name="DailyMilkStatus_Admin" component={DailyMilkStatusScreen} />
+      <Stack.Screen name="DailyMilk_AccountsManage" component={DailyMilkAccountsManageGuarded} />
+      <Stack.Screen name="DailyMilk_User_AccountsManage" component={DailyMilkUserAccountsManageGuarded} />
+      <Stack.Screen name="DailyMilkStatus_Admin" component={DailyMilkStatusScreenGuarded} />
       <Stack.Screen name="FavoritesScreen" component={FavoritesScreen} />
       <Stack.Screen name="UserDetailsUpdateScreen" component={UserDetailsUpdateScreen} />
       <Stack.Screen name="DailyMilkPayment" component={DailyMilkPayment} />
-      <Stack.Screen name="DailyMilkBirthdayList" component={DailyMilkBirthdayList} />
+      <Stack.Screen name="DailyMilkBirthdayList" component={DailyMilkBirthdayListGuarded} />
 
       <Stack.Screen
         name="PregnancyApplication"
@@ -224,7 +262,7 @@ const StackNavigator = () => {
 
       <Stack.Screen
         name="AdminPregnancyApproval"
-        component={AdminPregnancyApproval}
+        component={AdminPregnancyApprovalGuarded}
         options={{ title: 'Pregnancy Application Approval' }}
       />
 
@@ -250,55 +288,55 @@ const StackNavigator = () => {
 
       <Stack.Screen
         name="GroceryOrdersDashboard"
-        component={GroceryOrdersDashboard}
+        component={GroceryOrdersDashboardGuarded}
         options={{ title: 'Grocery Orders Dashboard' }}
       />
 
       <Stack.Screen
         name="FastDeliveryPartnerPayoutDashboard"
-        component={FastDeliveryPartnerPayoutDashboard}
+        component={FastDeliveryPartnerPayoutDashboardGuarded}
         options={{ title: "Fast Delivery Partner Payout Dashboard" }}
       />
 
       <Stack.Screen
         name="FastDeliveryPartnerPaymentApprovalScreen"
-        component={FastDeliveryPartnerPaymentApprovalScreen}
+        component={FastDeliveryPartnerPaymentApprovalScreenGuarded}
         options={{ title: "Fast Delivery Partner Payment Approval" }}
       />
 
       <Stack.Screen
         name="ProductReturnAdminScreen"
-        component={ProductReturnAdminScreen}
+        component={ProductReturnAdminScreenGuarded}
         options={{ title: 'Return Orders Dashboard' }}
       />
 
       <Stack.Screen
         name="DailyMilk_Dashboard_Admin"
-        component={DailyMilk_Dashboard_Admin}
+        component={DailyMilkDashboardAdminGuarded}
         options={{ title: 'Daily Milk Status Dashboard' }}
       />
 
       <Stack.Screen
         name="DailyMilkProductsManageScreen"
-        component={DailyMilkProductsManageScreen}
+        component={DailyMilkProductsManageScreenGuarded}
         options={{ title: 'Daily Milk Products' }}
       />
 
       <Stack.Screen
         name="AddKitchenPartnerScreen"
-        component={AddKitchenPartnerScreen}
+        component={AddKitchenPartnerScreenGuarded}
         options={{ title: 'Add Kitchen Partner' }}
       />
 
       <Stack.Screen
         name="ManageKitchenPartnersScreen"
-        component={ManageKitchenPartnersScreen}
+        component={ManageKitchenPartnersScreenGuarded}
         options={{ title: 'Manage Kitchen Partners' }}
       />
 
       <Stack.Screen
         name="EditKitchenScreen"
-        component={EditKitchenScreen}
+        component={EditKitchenScreenGuarded}
         options={{ title: 'Edit Kitchen' }}
       />
 
@@ -322,7 +360,7 @@ const StackNavigator = () => {
 
       <Stack.Screen
         name="DailyMilkComplaintAdminInbox"
-        component={DailyMilkComplaintAdminInboxScreen}
+        component={DailyMilkComplaintAdminInboxScreenGuarded}
         options={{ title: 'Daily Milk Complaints' }}
       />
 

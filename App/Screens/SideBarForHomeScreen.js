@@ -45,6 +45,9 @@ export default function SidebarScreen(data) {
   const [transid, settransid] = useState(null);
   const [ROLE, setROLE] = useState(null);
   const [typedata, setTypeData] = useState([]);
+  // QA change (CHG-008): true until the first types fetch finishes, so the right pane shows
+  // "Loading…" instead of "No Product Type Exists.." while categories are still loading.
+  const [typesLoading, setTypesLoading] = useState(true);
 
   const scrollRef = useRef(null); // Initialize the scrollRef
   const animation = useRef(new Animated.Value(0)).current; // Initialize the animation value
@@ -145,9 +148,11 @@ export default function SidebarScreen(data) {
       setTypeData([]);
       setMenuItems([]);
       setSelectedId(null);
+      setTypesLoading(false);
       return;
     }
     setLoading(true, "Fetching Types");
+    setTypesLoading(true);
     try {
       const typedata = await API.GET("Type/" + id);
       const types = Array.isArray(typedata?.Response) ? typedata.Response : [];
@@ -170,14 +175,14 @@ export default function SidebarScreen(data) {
       setSelectedId(null);
     } finally {
       setLoading(false);
+      setTypesLoading(false);
     }
   };
   const getRole = async () => {
-    setLoading(true);
+    // QA change (CHG-008): reading ROLE from storage is instant; toggling the global loader here
+    // could hide the "Fetching Types" loader early, so it no longer touches the loader.
     var ROLE = await Storage.getData("ROLE");
-    console.log(ROLE);
     setROLE(ROLE);
-    setLoading(false);
   };
 
   useEffect(() => {
@@ -191,6 +196,7 @@ export default function SidebarScreen(data) {
       setTypeData([]);
       setMenuItems([]);
       setSelectedId(null);
+      setTypesLoading(false);
     }
   }, [CATEGORY?.transid]);
 
@@ -585,6 +591,7 @@ export default function SidebarScreen(data) {
           <TypeListDetails
             item={(Array.isArray(menuItems) ? menuItems : []).find((i) => i?.transid === selectedId)}
             searchQuery={searchQuery}
+            parentLoading={typesLoading || (menuItems.length > 0 && !selectedId)}
           />
         </View>
       </View>

@@ -13,6 +13,7 @@ import SidebarScreen from "../App/Screens/SideBarForHomeScreen";
 import ProductScreen from "../App/Components/ProductScreen";
 import NewProduct from "../App/Screens/NewProduct";
 import NewUser from "../App/Screens/NewUser";
+import SignUp from "../App/Screens/SignUp";
 import DailyMilkRegistrationScreen from "../App/Screens/DailyMilkRegistrationScreen";
 import QR_Popup from "../App/Components/QR_PopupComponent";
 import EachOrderDetails from "../App/Components/EachOrderDetails";
@@ -84,7 +85,6 @@ const ManageDailyMilkRegistrationScreenGuarded = withAdminRoleGuard(ManageDailyM
 const ViewDailyMilkUsersGuarded = withAdminRoleGuard(ViewDailyMilkUsers);
 const OfferCreationPageGuarded = withAdminRoleGuard(OfferCreationPage);
 const ViewOffersPageGuarded = withAdminRoleGuard(ViewOffersPage);
-const ProductAndVariantScreenGuarded = withAdminRoleGuard(ProductAndVariantScreen);
 const VariantEditScreenGuarded = withAdminRoleGuard(VariantEditScreen);
 const DailyMilkAccountsManageGuarded = withAdminRoleGuard(DailyMilk_AccountsManage);
 const DailyMilkUserAccountsManageGuarded = withAdminRoleGuard(DailyMilk_User_AccountsManage);
@@ -121,6 +121,10 @@ const StackNavigator = () => {
       <Stack.Screen name="Login" component={Login} />
       <Stack.Screen name="ForgotPassword" component={ForgotPassword} />
       <Stack.Screen name="NewUser" component={NewUserGuarded} />
+      {/* QA change (CHG-011): public customer sign-up (always creates a USER, 6-char password,
+          confirm password). The Login "Sign Up" link used to open the admin-guarded NewUser
+          screen, which sent logged-out visitors straight back to Login. */}
+      <Stack.Screen name="SignUp" component={SignUp} />
 
       <Stack.Screen name="TypeListScreen" component={SidebarScreen} />
       <Stack.Screen name="ProductScreen" component={ProductScreen} />
@@ -226,7 +230,12 @@ const StackNavigator = () => {
         component={ProductViewMain}
       />
 
-      <Stack.Screen name="ProductAndVariantScreen" component={ProductAndVariantScreenGuarded} />
+      {/* QA change (CHG-010): this is the customer product details page (opened from product
+          cards, cart items and favourites). It was wrapped in withAdminRoleGuard, which logged
+          every customer out and sent them to Login when they tapped a product. Admin-only
+          actions inside the page are already gated by ROLE (ProductView / ProductVariantCard),
+          and the variant edit screen stays guarded. */}
+      <Stack.Screen name="ProductAndVariantScreen" component={ProductAndVariantScreen} />
 
       <Stack.Screen name="ProductVariantEditScreen" component={VariantEditScreenGuarded} />
       <Stack.Screen name="MyOrdersScreen" component={MyOrdersScreen} />

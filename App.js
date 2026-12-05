@@ -21,7 +21,7 @@ import GlobalErrorBoundary from "./App_Utils/UI/GlobalErrorBoundary";
 // not prevent React Native from registering the root surface.
 
 // ✅ NEW: Paper + dates locale
-import { Provider as PaperProvider } from "react-native-paper";
+import { Provider as PaperProvider, MD3LightTheme } from "react-native-paper";
 import { en, registerTranslation } from "react-native-paper-dates";
 import { LoadCartComponent } from "./App_Utils/LoadCartComponent";
 
@@ -94,7 +94,11 @@ export default function App() {
     <Provider store={store}>
       <SafeAreaProvider>
         {/* UI Theme & Paper components */}
-        <PaperProvider>
+        {/* QA change (CHG-005): react-native-paper v5 follows the phone's dark mode when no
+            theme is given, but the app's own screens are all light. In dark mode Paper text
+            (DataTable, Text, inputs) became light grey on white backgrounds. app.json already
+            sets userInterfaceStyle "light", so force Paper's light theme to match. */}
+        <PaperProvider theme={MD3LightTheme}>
           {/* ✅ Safe area applied to top + bottom + sides */}
           <SafeAreaView
             style={styles.container}

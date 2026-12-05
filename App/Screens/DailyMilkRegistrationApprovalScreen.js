@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import ScreenHeader from "../../App_Utils/UI/ScreenHeader";
 import {
   View,
   Text,
@@ -23,6 +24,26 @@ const DailyMilkRegistrationApprovalScreen = () => {
   const [USERID, setUSERID] = useState(null);
   const [updatingIds, setUpdatingIds] = useState(() => new Set());
   const actionGuardRef = useRef(new Set());
+  const navigation = useNavigation();
+  // QA change (CHG-009): search by name, mobile, registration ID or address.
+  const [search, setSearch] = useState("");
+  const visibleRegistrations = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return pendingRegistrations;
+    return pendingRegistrations.filter((item) =>
+      [item?.name, item?.mobile, item?.transid, item?.userid, item?.address]
+        .some((v) => String(v || "").toLowerCase().includes(q))
+    );
+  }, [pendingRegistrations, search]);
+  // QA change (CHG-013): how many pending booking rows share each registration id.
+  const pendingCountByRegistration = useMemo(() => {
+    const counts = {};
+    pendingRegistrations.forEach((item) => {
+      const k = String(item?.transid || "");
+      counts[k] = (counts[k] || 0) + 1;
+    });
+    return counts;
+  }, [pendingRegistrations]);
 
   const getRole = async () => {
     const data = await Storage.getData("DATA");
@@ -38,7 +59,16 @@ const DailyMilkRegistrationApprovalScreen = () => {
     try {
       setLoading(true, "Fetching registrations...");
       const res = await API.GET("DailyMilkBooking/DailyMilkApproval");
-      const pending = res.Response.filter((item) => item.status === 0);
+      // QA change (CHG-004): the API returns rows in no fixed order (no ORDER BY in
+      // DailyMilkBooking/DailyMilkApproval), so sort by request time, oldest first,
+      // so the admin works through the queue in the order customers applied.
+      const requestTime = (item) => {
+        const t = new Date(item?.rcm || 0).getTime();
+        return Number.isNaN(t) ? 0 : t;
+      };
+      const pending = (Array.isArray(res?.Response) ? res.Response : [])
+        .filter((item) => item.status === 0)
+        .sort((a, b) => requestTime(a) - requestTime(b));
       setPendingRegistrations(pending);
       console.log("Pending Registrations:", pending);
     } catch (err) {
@@ -100,7 +130,24 @@ const DailyMilkRegistrationApprovalScreen = () => {
       );
 
     } catch (err) {
-      Alert.alert("Error", getUserFacingErrorMessage(err, "Failed to update status"));
+      const message = getUserFacingErrorMessage(err, "Failed to update status");
+      // QA change (CHG-004): the server refuses approval until the customer is mapped to a
+      // delivery partner, but the old alert did not say where to do that. Offer a direct link.
+      if (/not mapped to any partner/i.test(message)) {
+        Alert.alert(
+          "Map a delivery partner first",
+          `${item?.name || "This customer"} is not mapped to a delivery partner yet. Map them in "User-Partner Mapping", then come back and approve.`,
+          [
+            { text: "Later", style: "cancel" },
+            {
+              text: "Open Mapping",
+              onPress: () => navigation.navigate("PartnerUserMappingScreen"),
+            },
+          ]
+        );
+      } else {
+        Alert.alert("Error", message);
+      }
       console.log("Daily Milk registration status update failed:", err?.message || err);
     } finally {
       actionGuardRef.current.delete(registrationKey);
@@ -202,18 +249,27 @@ const DailyMilkRegistrationApprovalScreen = () => {
 
 
   return (
-    <ScrollView className="bg-gray-50 p-4 mt-5">
-      <View className="flex-row items-center justify-between mb-6">
-        <Text className="text-2xl font-bold text-gray-800">
-          Pending Approvals
-        </Text>
-        <TouchableOpacity
-          onPress={fetchPendingRegistrations}
-          className="p-2 bg-blue-100 rounded-full"
-        >
-          <Icon name="refresh" size={20} color="#3b82f6" />
-        </TouchableOpacity>
-      </View>
+    <View className="flex-1 bg-gray-50">
+      {/* QA change (CHG-009): shared header with back button, refresh and search. */}
+      <ScreenHeader
+        title="Pending Approvals"
+        subtitle={`${pendingRegistrations.length} waiting · oldest first`}
+        right={
+          <TouchableOpacity
+            onPress={fetchPendingRegistrations}
+            accessibilityLabel="Refresh"
+            className="p-2 bg-blue-100 rounded-full"
+          >
+            <Icon name="refresh" size={20} color="#3b82f6" />
+          </TouchableOpacity>
+        }
+        search={{
+          value: search,
+          onChangeText: setSearch,
+          placeholder: "Search name, mobile or registration ID",
+        }}
+      />
+    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
 
       {pendingRegistrations.length === 0 ? (
         <View className="items-center justify-center mt-16">
@@ -293,17 +349,24 @@ const DailyMilkRegistrationApprovalScreen = () => {
             </Animated.View>
           ))} */}
 
-          {pendingRegistrations.length === 0 ? (
+          {visibleRegistrations.length === 0 ? (
             <View className="bg-white p-4 rounded-xl border border-gray-200">
-              <Text className="text-gray-600 text-center">No pending registrations.</Text>
+              <Text className="text-gray-600 text-center">
+                {search.trim() ? "No registrations match your search." : "No pending registrations."}
+              </Text>
             </View>
           ) : (
-            pendingRegistrations.map((item) => {
+            visibleRegistrations.map((item, index) => {
               const s = statusInfo(item.status ?? 0);
               const isUpdating = updatingIds.has(String(item.transid));
+              // QA change (CHG-013): the API returns one row per *booking* but only the
+              // registration id (b.transid), so a customer with several pending bookings produced
+              // duplicate React keys. Build a unique key per row.
+              const rowKey = `${item.transid}|${item.bookingstartdate || ""}|${item.rcm || ""}|${index}`;
+              const sameRegistrationCount = pendingCountByRegistration[String(item.transid)] || 1;
               return (
                 <Animated.View
-                  key={item.transid}
+                  key={rowKey}
                   entering={FadeIn.delay(100)}
                   exiting={FadeOut}
                   layout={Layout.springify()}
@@ -317,6 +380,15 @@ const DailyMilkRegistrationApprovalScreen = () => {
                       <Text className="text-gray-600 mt-1">
                         <Icon name="phone" size={14} color="#4b5563" /> {item.mobile}
                       </Text>
+                      {/* QA change (CHG-013): warn that Approve/Reject applies to every booking of
+                          this registration (backend updates WHERE dailymilkregistrationid = ...). */}
+                      {sameRegistrationCount > 1 ? (
+                        <View className="mt-2 self-start rounded-lg bg-amber-50 border border-amber-200 px-2 py-1">
+                          <Text className="text-amber-800 text-xs font-semibold">
+                            {sameRegistrationCount} pending bookings for this customer · Approve/Reject applies to all of them
+                          </Text>
+                        </View>
+                      ) : null}
                     </View>
                     <Text className={`text-xs px-2 py-1 rounded-full ${s.badgeCls}`}>
                       {s.label}
@@ -402,6 +474,7 @@ const DailyMilkRegistrationApprovalScreen = () => {
         </View>
       )}
     </ScrollView>
+    </View>
   );
 };
 

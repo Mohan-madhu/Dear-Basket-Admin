@@ -76,7 +76,11 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
     ]);
   }, [submitDemo]);
 
-  if (screenLoading && !refreshing) {
+  // QA change (CHG-002): refreshAll() sets screenLoading AND refreshing to true on the first load,
+  // so "screenLoading && !refreshing" was never true and the spinner was skipped. The screen then
+  // fell through to the "Login required" state while the user was still being read from storage.
+  // Pull-to-refresh uses refreshAll({ silent: true }), which never sets screenLoading, so it is unaffected.
+  if (screenLoading) {
     return (
       <View className="flex-1 bg-slate-950 items-center justify-center">
         <ActivityIndicator color="#22d3ee" size="large" />

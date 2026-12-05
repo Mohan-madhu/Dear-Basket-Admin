@@ -1,4 +1,4 @@
-import { Alert, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from "react-native";
 import React, { useEffect, useMemo, useState } from "react";
 import ProductList from "./ProductList";
 import { useLoading } from "../../App_Utils/Contexts/LoadingContext";
@@ -36,9 +36,13 @@ const getSearchText = (product) => {
     .toLowerCase();
 };
 
-const TypeListDetails = ({ item, searchQuery = "" }) => {
+const TypeListDetails = ({ item, searchQuery = "", parentLoading = false }) => {
   const { setLoading } = useLoading();
   const [data, setData] = useState([]);
+  // QA change (CHG-008): remember which type's products have finished loading, so the empty
+  // message is only shown after loading has finished (it used to flash "No Products Available...").
+  const [loadedTypeId, setLoadedTypeId] = useState(null);
+  const productsLoading = Boolean(item?.transid) && loadedTypeId !== item.transid;
   const [ref, setrefresh] = useState(0);
   const dispatch = useDispatch();
 
@@ -68,6 +72,7 @@ const TypeListDetails = ({ item, searchQuery = "" }) => {
       setData([]);
     } finally {
       setLoading(false);
+      setLoadedTypeId(id);
     }
   };
 
@@ -82,6 +87,16 @@ const TypeListDetails = ({ item, searchQuery = "" }) => {
     if (!query) return data;
     return data.filter((product) => getSearchText(product).includes(query));
   }, [data, searchQuery]);
+
+  // QA change (CHG-008): show a loading state while categories or products are still loading.
+  if (parentLoading || (item && productsLoading)) {
+    return (
+      <View className="px-6 py-14 items-center">
+        <ActivityIndicator size="small" color="#0F766E" />
+        <Text className="text-sm text-gray-500 text-center mt-3">Loading products…</Text>
+      </View>
+    );
+  }
 
   if (!item) {
     return (

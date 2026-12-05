@@ -5,6 +5,7 @@ import OrderCard from "../../Components_New/OrdersCard";
 import { FEATURE_KEYS, isFeatureEnabled } from "../../../App_Utils/Services/FeatureSettingsService";
 import { formatDisplayDate } from "./dailyMilkUtils";
 import ActionTile from "./components/ActionTile";
+import UpcomingBookingCard from "./components/UpcomingBookingCard";
 
 export default function DailyMilkActionHub({
   registration,
@@ -67,14 +68,17 @@ export default function DailyMilkActionHub({
         ) : null}
       </View>
 
+      {/* QA change (CHG-007): show full details of the upcoming booking. */}
+      {isFuture ? <UpcomingBookingCard booking={latestBooking} /> : null}
+
       {cancellationActions}
 
       {isFuture ? (
         <ActionTile
-          icon="checkmark-circle-outline"
-          title="Booking already scheduled"
-          subtitle="New booking and demo request are locked until this booking period is completed."
-          accentColor="#22d3ee"
+          icon="lock-closed-outline"
+          title="New booking locked"
+          subtitle="You can book again or ask for a demo after this booking period ends."
+          accentColor="#64748b"
           disabled
         />
       ) : dailyMilkEnabled ? (

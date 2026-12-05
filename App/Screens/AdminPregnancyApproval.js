@@ -12,6 +12,7 @@ import {
     TextInput
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import ScreenHeader from '../../App_Utils/UI/ScreenHeader';
 import { useLoading } from '../../App_Utils/Contexts/LoadingContext';
 import { API } from '../../App_Utils/Services/APIService';
 import Storage from '../../App_Utils/Services/StorageService';
@@ -41,6 +42,7 @@ export default function AdminPregnancyApproval({ navigation }) {
     const [applications, setApplications] = useState([]);
     const [refreshing, setRefreshing] = useState(false);
     const [activeTab, setActiveTab] = useState('pending'); // 'pending', 'approved', 'rejected'
+    const [search, setSearch] = useState('');
     const [rejectionModalVisible, setRejectionModalVisible] = useState(false);
     const [selectedApplication, setSelectedApplication] = useState(null);
     const [rejectionReason, setRejectionReason] = useState('');
@@ -179,10 +181,15 @@ export default function AdminPregnancyApproval({ navigation }) {
     }, []);
 
     // Filter applications based on active tab
+    // QA change (CHG-009): plus a text search on name, mobile and user ID.
+    const searchText = search.trim().toLowerCase();
     const filteredApplications = applications.filter(app =>
-        activeTab === 'pending' ? app.status === 'pending' :
+        (activeTab === 'pending' ? app.status === 'pending' :
             activeTab === 'approved' ? app.status === 'approved' :
-                app.status === 'rejected'
+                app.status === 'rejected') &&
+        (!searchText ||
+            [app?.name, app?.mobilenumber, app?.userid, app?.transid]
+                .some((v) => String(v || '').toLowerCase().includes(searchText)))
     );
 
     const handleApproveApplication = async (app) => {
@@ -352,21 +359,16 @@ export default function AdminPregnancyApproval({ navigation }) {
 
     return (
         <View className="flex-1 bg-gray-50">
-            {/* Header */}
-            <View className="bg-white px-4 pt-4 pb-3 border-b border-gray-200">
-                <Text className="text-2xl font-bold text-gray-800 mb-1">
-                    Pregnancy Applications
-                </Text>
-                <Text className="text-gray-600 text-sm">
-                    Admin Panel • Review and manage pregnancy benefit applications
-                </Text>
-                <View className="flex-row items-center mt-2">
-                    <Ionicons name="shield-checkmark" size={16} color="#4B5563" />
-                    <Text className="text-gray-700 text-xs ml-1">
-                        Admin Access: {applications.length} total applications
-                    </Text>
-                </View>
-            </View>
+            {/* QA change (CHG-009): shared header with back button and search. */}
+            <ScreenHeader
+                title="Pregnancy Applications"
+                subtitle={`Review benefit applications · ${applications.length} total`}
+                search={{
+                    value: search,
+                    onChangeText: setSearch,
+                    placeholder: "Search name, mobile or user ID",
+                }}
+            />
 
             {/* Tab Navigation */}
             <View className="flex-row bg-white px-4 border-b border-gray-200">

@@ -1103,22 +1103,19 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
               <Icon name="save" size={14} color="#ffffff" />
               <Text className="text-white text-xs font-bold ml-2">Save Changes</Text>
             </TouchableOpacity>
+              {/* QA change (CHG-014): this panel is only rendered for customers (admin view passes
+                  FromAdmin={1}). Its "Bookings" button opened DailyMilk_User_AccountsManage, which is
+                  admin-guarded (the guard logged the customer out) and downloads every customer's
+                  account data. The button is removed until a customer-safe booking history exists;
+                  Payment (which lists this customer's own bookings and dues) stays. */}
               <View className="flex-row">
                 <TouchableOpacity
-                  className="flex-1 border py-2.5 rounded-lg items-center flex-row justify-center mr-1"
+                  className="flex-1 border py-2.5 rounded-lg items-center flex-row justify-center"
                   style={themedSoftCardStyle}
                   onPress={() => navigation.navigate("DailyMilkPayment")}
                 >
                   <Icon name="credit-card" size={13} color={previewTheme.mutedText} />
                   <Text className="text-xs font-bold ml-2" style={themedMutedTextStyle}>Payment</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  className="flex-1 border py-2.5 rounded-lg items-center flex-row justify-center ml-1"
-                  style={themedSoftCardStyle}
-                  onPress={() => navigation.navigate("DailyMilk_User_AccountsManage", { userid: activeBooking.userid })}
-                >
-                  <Icon name="history" size={13} color={previewTheme.mutedText} />
-                  <Text className="text-xs font-bold ml-2" style={themedMutedTextStyle}>Bookings</Text>
                 </TouchableOpacity>
               </View>
               <TouchableOpacity

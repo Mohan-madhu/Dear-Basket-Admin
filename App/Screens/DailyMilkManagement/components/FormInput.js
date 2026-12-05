@@ -1,6 +1,17 @@
 import React from "react";
 import { Text, TextInput, View } from "react-native";
 
+// QA change (CHG-003): optional `required` prop shows a red * after the label
+// so customers can see which fields must be filled in.
+export function FormLabel({ label, required }) {
+  return (
+    <Text className="text-slate-300 text-xs font-bold uppercase tracking-wide mb-2">
+      {label}
+      {required ? <Text className="text-rose-400"> *</Text> : null}
+    </Text>
+  );
+}
+
 export default function FormInput({
   label,
   value,
@@ -8,12 +19,11 @@ export default function FormInput({
   placeholder,
   keyboardType,
   multiline,
+  required = false,
 }) {
   return (
     <View className="mb-4">
-      <Text className="text-slate-300 text-xs font-bold uppercase tracking-wide mb-2">
-        {label}
-      </Text>
+      <FormLabel label={label} required={required} />
       <TextInput
         value={value}
         onChangeText={onChangeText}

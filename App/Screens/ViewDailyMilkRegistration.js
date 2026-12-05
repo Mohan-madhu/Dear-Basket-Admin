@@ -34,12 +34,31 @@ export default function ViewDailyMilkRegistration() {
     setRefreshing(false);
   };
 
+  // QA change (CHG-005): show readable values instead of raw API values
+  // (dob came through as "1996-07-31T00:00:00.000Z", status as 1/0).
+  const formatCell = (key, value) => {
+    if (value === null || value === undefined || value === "") return "—";
+    if (key === "dob") {
+      const datePart = String(value).split("T")[0];
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
+      if (!m) return String(value);
+      return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+    }
+    if (key === "status") return Number(value) === 1 ? "Active" : "Inactive";
+    return String(value);
+  };
+
   const columns = [
     // { key: "transid", label: "Transaction ID", width: 200 },
     // { key: "userid", label: "User ID", width: 200 },
-    { key: "transid", label: "Name", width: 160 },
-    { key: "name", label: "Name", width: 120 },
-    { key: "dob", label: "Date of Birth", width: 200 },
+    // QA change (CHG-005): first column was also labelled "Name" (it shows the registration id).
+    { key: "transid", label: "Registration ID", width: 160 },
+    { key: "name", label: "Name", width: 160 },
+    { key: "dob", label: "Date of Birth", width: 140 },
     { key: "address", label: "Address", width: 200 },
     { key: "mobile", label: "Mobile", width: 100 },
     { key: "latitude", label: "Latitude", width: 90 },
@@ -95,7 +114,7 @@ export default function ViewDailyMilkRegistration() {
               >
                 {columns.map((col) => (
                   <DataTable.Cell key={col.key} style={{ minWidth: col.width }}>
-                    {row[col.key] ?? "—"}
+                    {formatCell(col.key, row[col.key])}
                   </DataTable.Cell>
                 ))}
               </DataTable.Row>

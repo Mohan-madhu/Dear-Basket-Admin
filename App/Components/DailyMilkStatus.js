@@ -195,7 +195,12 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
   const UpdateBookingConfigurations = async (bookingid) => {
     try {
       setLoading(true, "Updating Booking Configurations");
-      const myArray = [...selectedCancelDates];
+      // QA CHG-017: only send skipped days that are still in the future. The list
+      // also holds days skipped earlier that have now passed; the server rejects
+      // the whole save (409) if any sent date is today or earlier, so after the
+      // first skipped day passed the customer could never save again.
+      const todayKey = formatDateYYYYMMDD(new Date());
+      const myArray = [...selectedCancelDates].filter((date) => String(date) > todayKey);
 
 
       // Prepare the extramilk data in the required format
@@ -207,6 +212,11 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
         date: item.date,
         qty: item.qty,
       }));
+
+      if (myArray.length === 0 && extramilkData.length === 0 && reducedMilkData.length === 0) {
+        Alert.alert("Nothing to save", "Choose a day to skip, or add extra or reduced milk first.");
+        return;
+      }
 
       console.log({
         transid: bookingid,
@@ -237,6 +247,10 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
   };
 
   const nextMonthDate = useMemo(() => {
+    // QA CHG-017: use the booking's real end date. The old fixed "start + 29 days"
+    // offered dates past the end of shorter bookings (saving them failed).
+    const endKey = String(activeBooking?.bookingenddate || "").split("T")[0];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(endKey)) return endKey;
     if (bookingDate) {
       const [y, m, d] = bookingDate.split("-").map((x) => parseInt(x, 10));
       const initialDate = new Date(y, m - 1, d);
@@ -244,7 +258,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
       return formatDateYYYYMMDD(initialDate);
     }
     return null;
-  }, [bookingDate]);
+  }, [bookingDate, activeBooking?.bookingenddate]);
 
   // --- 2) Build the current week (Mon–Sun) around today ---
   const [weekArray, setWeekArray] = useState([]);
@@ -282,7 +296,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
       }
       return set;
     }
-  }, [nextMonthDate]);
+  }, [bookingDate, nextMonthDate]);
 
   // --- Handlers for Cancel-modal ---
   function toggleCancelDate(day) {
@@ -618,7 +632,11 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
     const cursor = new Date(today);
     while (cursor <= endDate) {
       const dateStr = formatDateYYYYMMDD(cursor);
-      newEntries.push({ date: dateStr, qty });
+      // QA CHG-017: skip cancelled days (the server rejects extra on them with 400,
+      // which rolled back the whole save). The reduce version already did this.
+      if (!selectedCancelDates.has(dateStr)) {
+        newEntries.push({ date: dateStr, qty });
+      }
       cursor.setDate(cursor.getDate() + 1);
     }
 

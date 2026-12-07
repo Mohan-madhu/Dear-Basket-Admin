@@ -3,8 +3,13 @@ import { View, Text, TouchableOpacity, Alert, ScrollView } from "react-native";
 import Animated, {
   FadeIn,
   FadeOut,
-  Layout,
+  LinearTransition,
 } from "react-native-reanimated";
+
+// QA CHG-018: cards used Layout.springify(). A spring overshoots, so on expand or
+// collapse every card briefly grew bigger than its final size, then settled back.
+// A short linear transition moves cards to their new place without overshoot.
+const CARD_LAYOUT = LinearTransition.duration(180);
 import Icon from "react-native-vector-icons/MaterialIcons";
 import { useLoading } from "../../App_Utils/Contexts/LoadingContext";
 import { API } from "../../App_Utils/Services/APIService";
@@ -420,15 +425,22 @@ const EntryTypeFilters = ({ selectedFilter, onChange }) => {
 
 /* ----------------------------- SUMMARY ----------------------------- */
 
+// QA CHG-018: each line is kept to one line (shrinking the text slightly if needed),
+// so switching filters (e.g. to "All", with larger numbers like "12.5 L free")
+// changes the numbers but not the card height, and the content below doesn't jump.
 const CompactStatCard = ({ title, value, subValue, icon, tint }) => {
   return (
     <View className="flex-1 bg-white border border-gray-200 rounded-2xl px-3 py-3">
       <View className="flex-row items-center justify-between mb-2">
-        <Text className="text-[11px] text-gray-500 font-medium">{title}</Text>
+        <Text className="flex-1 text-[11px] text-gray-500 font-medium mr-1" numberOfLines={1}>{title}</Text>
         <Icon name={icon} size={15} color={tint} />
       </View>
-      <Text className="text-base font-bold text-gray-900">{value}</Text>
-      <Text className="text-[11px] text-gray-500 mt-0.5">{subValue}</Text>
+      <Text className="text-base font-bold text-gray-900" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+        {value}
+      </Text>
+      <Text className="text-[11px] text-gray-500 mt-0.5" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+        {subValue}
+      </Text>
     </View>
   );
 };
@@ -677,7 +689,7 @@ const DailyEntryCard = ({ entry, showMeta = true }) => {
     <Animated.View
       entering={FadeIn.duration(180)}
       exiting={FadeOut.duration(120)}
-      layout={Layout.springify()}
+      layout={CARD_LAYOUT}
       className="bg-white border border-gray-100 rounded-xl px-2.5 py-2 mb-2"
     >
       {showMeta ? (
@@ -787,7 +799,7 @@ const UserDetailsCard = ({ userData, entryFilter }) => {
     <Animated.View
       entering={FadeIn.duration(200)}
       exiting={FadeOut.duration(140)}
-      layout={Layout.springify()}
+      layout={CARD_LAYOUT}
       className="mx-3 mb-3 mt-1 bg-white border border-gray-200 rounded-2xl overflow-hidden"
     >
       <View className="p-2.5">
@@ -1114,7 +1126,7 @@ const PartnerWiseDashboardList = ({ rows, entryFilter }) => {
             key={partner.mappedpartnerid || `partner-${partnerIndex}`}
             entering={FadeIn.delay(70 * partnerIndex)}
             exiting={FadeOut}
-            layout={Layout.springify()}
+            layout={CARD_LAYOUT}
             className="bg-white border border-gray-200 rounded-3xl mb-4 overflow-hidden"
           >
             <TouchableOpacity
@@ -1191,7 +1203,7 @@ const PartnerWiseDashboardList = ({ rows, entryFilter }) => {
               <Animated.View
                 entering={FadeIn.duration(180)}
                 exiting={FadeOut.duration(120)}
-                layout={Layout.springify()}
+                layout={CARD_LAYOUT}
                 className="px-3 pb-3"
               >
                 {partner.users.map((user, userIndex) => {
@@ -1200,7 +1212,7 @@ const PartnerWiseDashboardList = ({ rows, entryFilter }) => {
                   return (
                     <Animated.View
                       key={user.userid || `${partner.mappedpartnerid}-${userIndex}`}
-                      layout={Layout.springify()}
+                      layout={CARD_LAYOUT}
                       className="mb-3 bg-gray-50 border border-gray-100 rounded-2xl overflow-hidden"
                     >
                       <TouchableOpacity

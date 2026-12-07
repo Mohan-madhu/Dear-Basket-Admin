@@ -127,31 +127,40 @@ const DailyMilkActiveBookings = () => {
         getActiveBookingsFromDB();
     };
 
-    // Calculate remaining days of subscription
+    // QA CHG-016: compare calendar days in IST. Booking dates arrive as
+    // "YYYY-MM-DDT00:00:00.000Z"; comparing them to the current time made a
+    // booking "Expired" from 5:30 AM IST on its last day, so "Ends Today" never showed.
+    const toDayKey = (value) => {
+        if (!value) return null;
+        const text = String(value);
+        if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
+    };
+    const getTodayKeyIST = () => new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const daysBetweenKeys = (fromKey, toKey) =>
+        Math.round((Date.parse(`${toKey}T00:00:00Z`) - Date.parse(`${fromKey}T00:00:00Z`)) / (1000 * 60 * 60 * 24));
+
+    // Days left including today (0 on the last day). null if there is no end date.
     const getRemainingDays = (bookingEndDate) => {
-        if (!bookingEndDate) return null;
-
-        const today = new Date();
-        const endDate = new Date(bookingEndDate);
-
-        // If end date has passed
-        if (endDate < today) return 0;
-
-        const diffTime = endDate - today;
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-        return diffDays;
+        const endKey = toDayKey(bookingEndDate);
+        if (!endKey) return null;
+        return Math.max(daysBetweenKeys(getTodayKeyIST(), endKey), 0);
     };
 
     // Get subscription status
     const getSubscriptionStatus = (booking) => {
         const remainingDays = getRemainingDays(booking.bookingenddate);
-        const today = new Date();
-        const startDate = new Date(booking.bookingstartdate);
-        const endDate = new Date(booking.bookingenddate);
+        const todayKey = getTodayKeyIST();
+        const startKey = toDayKey(booking.bookingstartdate);
+        const endKey = toDayKey(booking.bookingenddate);
 
-        // Check if subscription is active
-        const isActive = today >= startDate && today <= endDate;
+        // QA CHG-016: a booking that is not approved is not delivering milk,
+        // so it must not count as "Active Now". 0 = pending, 1 = approved, 2 = rejected.
+        const approval = Number(booking?.status);
+        if (approval === 2) {
+            return { text: 'Rejected', color: '#6B7280', bgColor: '#F3F4F6', status: 'rejected' };
+        }
 
         if (remainingDays === null) return {
             text: 'No end date',
@@ -160,7 +169,7 @@ const DailyMilkActiveBookings = () => {
             status: 'unknown'
         };
 
-        if (!isActive && today > endDate) {
+        if (todayKey > endKey) {
             return {
                 text: 'Expired',
                 color: '#EF4444',
@@ -169,9 +178,14 @@ const DailyMilkActiveBookings = () => {
             };
         }
 
-        if (!isActive && today < startDate) {
+        if (approval === 0) {
+            return { text: 'Awaiting approval', color: '#F59E0B', bgColor: '#FEF3C7', status: 'pending-approval' };
+        }
+
+        if (startKey && todayKey < startKey) {
+            const startsIn = daysBetweenKeys(todayKey, startKey);
             return {
-                text: 'Starts Soon',
+                text: startsIn === 1 ? 'Starts Tomorrow' : `Starts in ${startsIn} days`,
                 color: '#F59E0B',
                 bgColor: '#FEF3C7',
                 status: 'upcoming'
@@ -231,6 +245,19 @@ const DailyMilkActiveBookings = () => {
     // Calculate payable amount from delivered milk value, not booked total
     const getPaymentStatus = (booking) => {
         const { payable, paid, pending } = getPaymentSummary(booking);
+
+        // QA CHG-016: customers pay for milk that has been delivered. With nothing
+        // delivered yet there is nothing to pay, so don't show "Not Paid ₹0/₹0" and
+        // don't list the booking under "Pending Payment".
+        if (payable <= 0 && paid <= 0) {
+            return {
+                text: 'Nothing due yet',
+                color: '#6B7280',
+                bgColor: '#F3F4F6',
+                amount: '₹0',
+                isPaid: true
+            };
+        }
 
         if (payable > 0 && paid >= payable - 0.009) {
             return {
@@ -309,7 +336,8 @@ const DailyMilkActiveBookings = () => {
                 case 'evening':
                     return booking.deliverytype?.toLowerCase() === 'evening';
                 case 'active':
-                    return subscriptionStatus.status === 'active' || subscriptionStatus.status === 'ending-soon';
+                    // QA CHG-016: include the last day ('ending'), which was left out.
+                    return ['active', 'ending-soon', 'ending'].includes(subscriptionStatus.status);
                 case 'pending':
                     return !paymentStatus.isPaid;
                 default:
@@ -319,8 +347,9 @@ const DailyMilkActiveBookings = () => {
 
         // Sort by remaining days (ascending) and then by start date (descending)
         return filtered.sort((a, b) => {
-            const daysA = getRemainingDays(a.bookingenddate) || 9999;
-            const daysB = getRemainingDays(b.bookingenddate) || 9999;
+            // QA CHG-016: `|| 9999` turned 0 ("ends today") into 9999 and sorted it last.
+            const daysA = getRemainingDays(a.bookingenddate) ?? 9999;
+            const daysB = getRemainingDays(b.bookingenddate) ?? 9999;
             if (daysA !== daysB) return daysA - daysB;
 
             const startA = new Date(a.bookingstartdate);
@@ -731,7 +760,7 @@ const DailyMilkActiveBookings = () => {
         const totalBookings = bookings.length;
         const activeBookings = bookings.filter(b => {
             const status = getSubscriptionStatus(b);
-            return status.status === 'active' || status.status === 'ending-soon';
+            return ['active', 'ending-soon', 'ending'].includes(status.status);
         }).length;
 
         const totalRevenue = bookings.reduce((sum, b) => sum + getPaymentSummary(b).payable, 0);

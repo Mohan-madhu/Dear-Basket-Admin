@@ -226,7 +226,7 @@ export default function UpcomingBookingCard({ booking }) {
         <View className="mt-1 rounded-2xl bg-slate-800 p-3 flex-row">
           <Ionicons name="information-circle-outline" size={18} color="#94a3b8" />
           <Text className="text-slate-300 text-xs ml-2 flex-1 leading-5">
-            From your start date you can skip a day or add extra milk on this page. For {slot.label === "Evening" ? "an evening" : "a morning"} delivery, make the change before {slot.cutoff}.
+            Once your booking starts you can skip a day, reduce or add extra milk on this page. Changes must be made by midnight the day before the delivery.
           </Text>
         </View>
       ) : null}

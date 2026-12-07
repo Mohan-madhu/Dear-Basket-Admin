@@ -18,6 +18,7 @@ export default function DailyMilkActionHub({
   onRenew,
   onDemo,
   onRefresh,
+  onManageUpcoming,
   cancellationActions,
 }) {
   const dailyMilkEnabled = isFeatureEnabled(featureSettings, FEATURE_KEYS.DAILY_MILK);
@@ -70,6 +71,17 @@ export default function DailyMilkActionHub({
 
       {/* QA change (CHG-007): show full details of the upcoming booking. */}
       {isFuture ? <UpcomingBookingCard booking={latestBooking} /> : null}
+
+      {/* QA CHG-017: let the customer skip / reduce / add extra from day 1. */}
+      {isFuture && onManageUpcoming ? (
+        <ActionTile
+          icon="options-outline"
+          title="Skip a day or change milk"
+          subtitle="Skip, reduce or add extra milk for your upcoming days. Change by midnight the day before."
+          accentColor="#a78bfa"
+          onPress={onManageUpcoming}
+        />
+      ) : null}
 
       {cancellationActions}
 

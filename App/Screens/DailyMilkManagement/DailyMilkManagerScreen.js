@@ -76,7 +76,11 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
     ]);
   }, [submitDemo]);
 
-  if (screenLoading && !refreshing) {
+  // QA change (CHG-002): refreshAll() sets screenLoading AND refreshing to true on the first load,
+  // so "screenLoading && !refreshing" was never true and the spinner was skipped. The screen then
+  // fell through to the "Login required" state while the user was still being read from storage.
+  // Pull-to-refresh uses refreshAll({ silent: true }), which never sets screenLoading, so it is unaffected.
+  if (screenLoading) {
     return (
       <View className="flex-1 bg-slate-950 items-center justify-center">
         <ActivityIndicator color="#22d3ee" size="large" />
@@ -189,6 +193,28 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
     );
   }
 
+  // QA CHG-017: before the start date the page showed only the upcoming card,
+  // so day 1 could never be skipped or changed. This opens the normal
+  // Manage Booking panel (skip / reduce / extra) for the upcoming booking.
+  if (modeOverride === "manage_upcoming" && phaseInfo.phase === "future" && phaseInfo.latestBooking?.transid) {
+    return (
+      <View className="flex-1 bg-slate-950">
+        <View className="px-4 pt-4">
+          <TouchableOpacity
+            className="self-start rounded-full bg-slate-800 px-4 py-2 mb-2"
+            onPress={() => {
+              setModeOverride(null);
+              refreshAll({ silent: true });
+            }}
+          >
+            <Text className="text-cyan-200 font-bold">Back</Text>
+          </TouchableOpacity>
+        </View>
+        <DailyMilkStatus key={`upcoming-${phaseInfo.latestBooking.transid}`} BookingData={[phaseInfo.latestBooking]} />
+      </View>
+    );
+  }
+
   if (modeOverride === "new_booking") {
     return (
       <ScrollView
@@ -274,6 +300,7 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
         onRenew={() => setModeOverride("renewal")}
         onDemo={askDemo}
           onRefresh={() => refreshAll({ silent: true })}
+          onManageUpcoming={() => setModeOverride("manage_upcoming")}
           cancellationActions={<DailyMilkCancellationActions registration={registration} userData={userData} onChanged={() => refreshAll({ silent: true })} />}
       />
     );

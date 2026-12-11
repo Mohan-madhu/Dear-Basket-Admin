@@ -18,6 +18,7 @@ import {
   Alert,
   Pressable,
   ActivityIndicator,
+  Keyboard,
 } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -192,8 +193,11 @@ export default function HomeScreen() {
   // ─────────────────────────────────────────────────────────────────────────
   const { setLoading } = useLoading();
   const theme = useColorScheme();
-  const activeColor = theme === "dark" ? "#fff" : "#000";
-  const idleColor = theme === "dark" ? "#aaa" : "#666";
+  // QA change: the header sits on the menu's coloured gradient, so its colours must not
+  // follow the phone's light/dark mode (grey #aaa on the cyan gradient was unreadable in dark mode).
+  const activeColor = "#FFFFFF"; // header title
+  const tabActiveColor = "#0F172A"; // selected tab: dark text on a white pill
+  const tabIdleColor = "#FFFFFF"; // other tabs: white text with a soft shadow
   const navigation = useNavigation();
   const route = useRoute();
   const dailyMilkRefreshKey =
@@ -233,6 +237,10 @@ export default function HomeScreen() {
   });
 
   const [tabLayouts, setTabLayouts] = useState([]);
+  // QA change: with 4 or fewer menus the tabs fit the screen, so show them as a fixed row
+  // instead of a scrolling strip that slides sideways when a tab is tapped.
+  const fixedTabs = (Array.isArray(menus) ? menus.length : 0) <= 4;
+  const TabBarContainer = fixedTabs ? View : ScrollView;
   const scrollViewRef = useRef(null);
   const progress = useSharedValue(1);
   const titleProgress = useSharedValue(1);
@@ -661,6 +669,12 @@ export default function HomeScreen() {
         return;
       }
 
+      // QA change (CHG-012): the Home screen shows search results whenever the search box has
+      // text, regardless of the selected tab. Tapping a tab now leaves search, so the user lands
+      // on the tab they tapped instead of the old results.
+      if (menuSearchQuery) setMenuSearchQuery("");
+      Keyboard.dismiss();
+
       if (cat.id === "add_new") {
         setShowAddPopup(true);
         setEditingId(null);
@@ -670,7 +684,7 @@ export default function HomeScreen() {
         setEditingId(null);
 
         const layout = tabLayouts[idx];
-        if (layout && scrollViewRef.current) {
+        if (!fixedTabs && layout && scrollViewRef.current) {
           const tabCenter = layout.x + layout.width / 2;
           if (tabCenter > SCREEN_WIDTH / 2) {
             scrollViewRef.current.scrollTo({
@@ -812,18 +826,23 @@ export default function HomeScreen() {
             </TouchableOpacity>
           ) : null}
         </View>
-        <ScrollView
-          ref={scrollViewRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{
-            alignItems: "center",
-            paddingHorizontal: 50,
-          }}
+        {/* QA change (CHG-006): a horizontal ScrollView does not stretch its content to the
+            screen width, so flex:1 tabs were sized by label length and "Daily Milk" sat left of
+            centre. With 4 or fewer menus, render a plain full-width row instead. */}
+        <TabBarContainer
+          {...(fixedTabs
+            ? { style: styles.tabRowFixed }
+            : {
+                ref: scrollViewRef,
+                horizontal: true,
+                showsHorizontalScrollIndicator: false,
+                contentContainerStyle: { alignItems: "center", paddingHorizontal: 50 },
+              })}
         >
           {(Array.isArray(menus) ? menus : []).map((cat, idx) => (
             <View
               key={cat.id || idx}
+              style={fixedTabs ? styles.tabCellFixed : undefined}
               onLayout={(e) => {
                 try {
                   const { x, width } = e.nativeEvent.layout;
@@ -841,6 +860,7 @@ export default function HomeScreen() {
                 onPress={() => onTabPress(cat, idx)}
                 style={[
                   styles.tabItem,
+                  fixedTabs && styles.tabItemFixed,
                   selected === cat?.id && styles.tabItemActive,
                 ]}
               >
@@ -857,14 +877,14 @@ export default function HomeScreen() {
                       selected === cat?.id ? (cat?.icon || "grid") : `${cat?.icon || "grid"}-outline`
                     }
                     size={24}
-                    color={selected === cat?.id ? activeColor : idleColor}
+                    color={selected === cat?.id ? tabActiveColor : tabIdleColor}
                   />
                 )}
                 <Text
                   style={[
                     styles.tabLabel,
-                    selected === cat?.id && styles.tabLabelActive,
-                    { color: selected === cat?.id ? activeColor : idleColor },
+                    selected === cat?.id ? styles.tabLabelActive : styles.tabLabelIdle,
+                    { color: selected === cat?.id ? tabActiveColor : tabIdleColor },
                   ]}
                   numberOfLines={2}
                 >
@@ -890,7 +910,7 @@ export default function HomeScreen() {
                       showError(error, "Edit button error");
                     }
                   }}
-                  style={styles.editIcon}
+                  style={[styles.editIcon, fixedTabs && styles.editIconFixed]}
                 >
                   <MaterialCommunityIcons
                     name="pencil"
@@ -901,7 +921,7 @@ export default function HomeScreen() {
               )}
             </View>
           ))}
-        </ScrollView>
+        </TabBarContainer>
       </View>
 
       {/* Content */}
@@ -1226,12 +1246,29 @@ const styles = StyleSheet.create({
   tabItem: {
     width: 80,
     marginRight: 24,
-    paddingBottom: 4,
+    paddingTop: 6,
+    paddingBottom: 6,
+    paddingHorizontal: 4,
+    borderRadius: 14,
     alignItems: "center",
   },
+  // QA change: fixed equal-width tabs (no sideways scrolling) when 4 or fewer menus.
+  tabRowFixed: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "stretch",
+  },
+  tabCellFixed: {
+    flex: 1,
+    paddingHorizontal: 4,
+  },
+  tabItemFixed: {
+    width: "100%",
+    marginRight: 0,
+  },
+  // QA change: the selected tab is a white pill with dark text, readable on any menu colour.
   tabItemActive: {
-    borderBottomWidth: 2,
-    borderBottomColor: "#fff",
+    backgroundColor: "#FFFFFF",
   },
   tabLabel: {
     fontSize: 12,
@@ -1240,6 +1277,12 @@ const styles = StyleSheet.create({
   },
   tabLabelActive: {
     fontWeight: "bold",
+  },
+  tabLabelIdle: {
+    fontWeight: "600",
+    textShadowColor: "rgba(0,0,0,0.35)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
   addMenuImage: {
     width: 28,
@@ -1256,6 +1299,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: "rgba(0,0,0,0.2)",
+  },
+  // QA change (CHG-001 follow-up): in the fixed tab row the admin edit pencil sat on top of
+  // the tab icon; move it to the top-right corner of the tab and make it smaller.
+  editIconFixed: {
+    top: -6,
+    right: 0,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(15,23,42,0.55)",
   },
   content: {
     flex: 1,

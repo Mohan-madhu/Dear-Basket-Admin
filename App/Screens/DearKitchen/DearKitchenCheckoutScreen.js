@@ -348,6 +348,13 @@ export default function DearKitchenCheckoutScreen() {
     if (!pincode.trim()) return "Pincode is required.";
     if (!latitude.trim() || !longitude.trim()) return "Location is required.";
     if (dearKitchenItems.length === 0) return "Your Dear Kitchen cart is empty.";
+    // QA CHG-015: the order is sent to one kitchen with one meal type and slot.
+    if (dearKitchenItems.some((item) => String(item?.kitchenid) !== String(kitchenId))) {
+      return "Your cart has items from more than one kitchen. Please keep items from one kitchen only.";
+    }
+    if (dearKitchenItems.some((item) => String(item?.mealtypeid) !== String(cartMealTypeId))) {
+      return "Your cart has items from more than one meal. Please order one meal at a time.";
+    }
     return null;
   };
 

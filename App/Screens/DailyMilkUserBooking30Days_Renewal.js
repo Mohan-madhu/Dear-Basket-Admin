@@ -8,7 +8,10 @@ import {
     ScrollView,
 } from "react-native";
 import { Image } from "expo-image";
-import { Picker } from "@react-native-picker/picker";
+// QA CHG-019: the year/month/day <Picker> dropdowns were replaced with the native
+// calendar. The Android dialog picker crashed the app (native SIGABRT in
+// RNCAndroidDialogPickerProps) when the pre-filled day was not in its item list.
+import DateTimePicker from "@react-native-community/datetimepicker";
 import Storage from "../../App_Utils/Services/StorageService";
 import { API } from "../../App_Utils/Services/APIService";
 import { useLoading } from "../../App_Utils/Contexts/LoadingContext";
@@ -83,6 +86,19 @@ const isValidDateValue = (value) => {
     if (!value) return false;
     const date = new Date(value);
     return !Number.isNaN(date.getTime());
+};
+
+// QA CHG-019: earliest allowed renewal start = the later of (day after the old
+// booking's end date) and today. Old bookings that ended weeks ago (e.g. 30 Nov)
+// used to pre-fill a start date in the past.
+const getEarliestRenewalStart = (bookingEndDate) => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const endKey = String(bookingEndDate || "").split("T")[0];
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(endKey);
+    if (!match) return today;
+    const dayAfterEnd = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 1);
+    return dayAfterEnd > today ? dayAfterEnd : today;
 };
 
 const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) => {
@@ -189,8 +205,8 @@ const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) =>
             if (booking?.bookingenddate) {
                 const endDate = new Date(booking.bookingenddate);
                 if (!isNaN(endDate.getTime())) {
-                    const renewalStartDate = new Date(endDate);
-                    renewalStartDate.setDate(renewalStartDate.getDate() + 1);
+                    // QA CHG-019: day after the old end date, but never in the past.
+                    const renewalStartDate = getEarliestRenewalStart(booking.bookingenddate);
                     const yearStr = String(renewalStartDate.getFullYear());
                     const monthNum = renewalStartDate.getMonth() + 1;
                     const dayStr = String(renewalStartDate.getDate()).padStart(2, "0");
@@ -296,6 +312,26 @@ const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) =>
         }
     };
 
+    const [showStartPicker, setShowStartPicker] = useState(false);
+
+    const getSelectedStartDate = () => {
+        if (!year || !month || !day) return null;
+        const d = new Date(Number(year), Number(month) - 1, Number(day));
+        return isNaN(d.getTime()) ? null : d;
+    };
+
+    const setStartFromDate = (d) => {
+        setYear(String(d.getFullYear()));
+        setMonth(d.getMonth() + 1);
+        setDay(String(d.getDate()).padStart(2, "0"));
+    };
+
+    const formatStartLabel = (d) =>
+        d ? d.toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric" }) : "Select start date";
+
+    const getMinStartDate = () =>
+        getEarliestRenewalStart(UserBooked?.[0]?.bookingenddate);
+
     const getAvailableMonths = (selYear) => {
         if (!selYear) return MONTHS;
         const sYear = parseInt(selYear, 10);
@@ -397,6 +433,12 @@ const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) =>
 
             if (isNaN(startdate.getTime()) || isNaN(enddate.getTime())) {
                 Alert.alert("Error", "Invalid booking date selected.");
+                return;
+            }
+
+            // QA CHG-019: never create a renewal that starts in the past.
+            if (startdate < getMinStartDate()) {
+                Alert.alert("Error", `The renewal can start on ${formatStartLabel(getMinStartDate())} or later.`);
                 return;
             }
 
@@ -593,46 +635,30 @@ const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) =>
             <View className="p-5 rounded-3xl bg-gray-900 shadow-xl mb-6">
                 <Text className="text-white text-base font-bold mb-4 tracking-tight">Renewal Booking Start Date </Text>
 
-                <View className="bg-gray-800 rounded-xl mb-3 border border-gray-700">
-                    <Picker
-                        selectedValue={year}
-                        onValueChange={(val) => { setYear(val); setMonth(""); setDay(""); }}
-                        dropdownIconColor="#fff"
-                        style={{ color: "#fff" }}
-                    >
-                        <Picker.Item label="Select Year" value="" />
-                        <Picker.Item label={CURRENT_YEAR_STR} value={CURRENT_YEAR_STR} />
-                        <Picker.Item label={String(parseInt(CURRENT_YEAR_STR) + 1)} value={String(parseInt(CURRENT_YEAR_STR) + 1)} />
-                    </Picker>
-                </View>
-
-                <View className="flex-row">
-                    <View className="flex-1 bg-gray-800 rounded-xl mr-2 border border-gray-700">
-                        <Picker
-                            selectedValue={month}
-                            onValueChange={(val) => { setMonth(val); setDay(""); }}
-                            dropdownIconColor="#fff"
-                            style={{ color: "#fff" }}
-                        >
-                            {getAvailableMonths(year).map((m) => (
-                                <Picker.Item key={m.value} label={m.label} value={m.value} />
-                            ))}
-                        </Picker>
-                    </View>
-                    <View className="flex-1 bg-gray-800 rounded-xl border border-gray-700">
-                        <Picker
-                            selectedValue={day}
-                            onValueChange={(val) => setDay(val)}
-                            dropdownIconColor="#fff"
-                            style={{ color: "#fff" }}
-                        >
-                            <Picker.Item label="Day" value="" />
-                            {getAvailableDays(month, year).map((d) => (
-                                <Picker.Item key={d} label={d.toString().padStart(2, "0")} value={d.toString().padStart(2, "0")} />
-                            ))}
-                        </Picker>
-                    </View>
-                </View>
+                <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => setShowStartPicker(true)}
+                    className="bg-gray-800 rounded-xl border border-gray-700 px-4 py-4 flex-row items-center justify-between"
+                >
+                    <Text className={getSelectedStartDate() ? "text-white font-bold" : "text-gray-400"}>
+                        {formatStartLabel(getSelectedStartDate())}
+                    </Text>
+                    <Text className="text-blue-300 text-xs font-bold">Change</Text>
+                </TouchableOpacity>
+                <Text className="text-gray-400 text-[11px] mt-2">
+                    Earliest start: {formatStartLabel(getMinStartDate())}. The booking runs for 30 days.
+                </Text>
+                {showStartPicker ? (
+                    <DateTimePicker
+                        value={getSelectedStartDate() || getMinStartDate()}
+                        mode="date"
+                        minimumDate={getMinStartDate()}
+                        onChange={(event, selected) => {
+                            setShowStartPicker(false);
+                            if (event?.type !== "dismissed" && selected) setStartFromDate(selected);
+                        }}
+                    />
+                ) : null}
             </View>
 
             {/* ──────────────── SUBMIT ──────────────── */}

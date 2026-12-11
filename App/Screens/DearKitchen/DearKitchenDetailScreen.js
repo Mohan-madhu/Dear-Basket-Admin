@@ -25,6 +25,7 @@ import {
   addToCart,
   incrementQuantity,
   decrementQuantity,
+  clearCartBySource,
 } from "../../Redux/CartReducer";
 import { getDearKitchenOrderTotals } from "./data/checkoutAdapter";
 
@@ -273,6 +274,38 @@ export default function DearKitchenDetailScreen({ navigation, route }) {
           orderquantity: 1,
           product: product,
         };
+        // QA CHG-015: one Dear Kitchen order goes to one kitchen, for one meal and
+        // one delivery slot. Previously items from different kitchens or meals were
+        // mixed in one cart, and checkout sent the whole cart to the first kitchen.
+        const otherItem = dearKitchenCartItems.find(
+          (item) =>
+            String(item?.kitchenid) !== String(kitchenid) ||
+            String(item?.mealtypeid) !== String(activeMealTypeId)
+        );
+        if (otherItem) {
+          const sameKitchen = String(otherItem?.kitchenid) === String(kitchenid);
+          const otherLabel = sameKitchen
+            ? `${otherItem?.mealtypename || "another meal"}`
+            : `${otherItem?.productname || "another kitchen"}`;
+          Alert.alert(
+            "Start a new cart?",
+            sameKitchen
+              ? `Your cart has ${otherLabel} items. One order can only be for one meal and delivery slot. Clear the cart and add this item?`
+              : `Your cart has items from ${otherLabel}. One order can only be from one kitchen. Clear the cart and add this item?`,
+            [
+              { text: "Cancel", style: "cancel" },
+              {
+                text: "Clear & Add",
+                style: "destructive",
+                onPress: () => {
+                  dispatch(clearCartBySource({ source: "dearkitchen" }));
+                  dispatch(addToCart(cartProduct));
+                },
+              },
+            ]
+          );
+          return;
+        }
         dispatch(addToCart(cartProduct));
       }
     } else {

@@ -58,6 +58,16 @@ const ADDNEWMENU = {
 
 const normalizeRole = (role) => String(role || "").trim().toUpperCase();
 
+// Backend list endpoints are not fully consistent: some return
+// `{ Response: [...] }` and others return the array directly. Search must
+// support both shapes so an otherwise valid catalog item is not hidden.
+const getRows = (response) =>
+  Array.isArray(response?.Response)
+    ? response.Response
+    : Array.isArray(response)
+      ? response
+      : [];
+
 const collectTypeIdsFromMenus = (menus = []) => {
   const typeIds = new Set();
 
@@ -355,7 +365,7 @@ export default function HomeScreen() {
           );
 
           typeResponses.forEach((response) => {
-            const types = Array.isArray(response?.Response) ? response.Response : [];
+            const types = getRows(response);
             types.forEach((type) => {
               if (type?.transid) typeIds.add(String(type.transid));
             });
@@ -374,7 +384,7 @@ export default function HomeScreen() {
           );
 
           responses.forEach((response) => {
-            const products = Array.isArray(response?.Response) ? response.Response : [];
+            const products = getRows(response);
             products.forEach((product) => {
               const key = product?.productid || product?.transid;
               const variants = Array.isArray(product?.variants) ? product.variants : [];
@@ -383,10 +393,30 @@ export default function HomeScreen() {
           });
         }
 
-        if (productMap.size === 0) {
-          const response = await API.GET("ProductVariant/detailed");
-          const variants = Array.isArray(response?.Response) ? response.Response : [];
-          variants.forEach((variant) => {
+        // A valid product can be mapped directly to a category/type that is
+        // absent from a partially populated menu response. Keep search useful
+        // in that case by merging the active full-catalog response as a
+        // fallback, rather than reporting an empty catalog to the customer.
+        const catalogResponse = await API.GET("Products_new").catch((error) => {
+          console.warn("Product search catalog fallback failed:", error?.message || error);
+          return null;
+        });
+        const catalogProducts = getRows(catalogResponse);
+        catalogProducts.forEach((product) => {
+          const key = product?.productid || product?.transid;
+          const variants = Array.isArray(product?.variants) ? product.variants : [];
+          if (key && product?.isactive !== false && variants.length > 0) {
+            productMap.set(String(key), product);
+          }
+        });
+
+        // The product list does not include variants. Always merge the
+        // detailed variant list, not only when the typed request returned no
+        // products: an unrelated typed product must not hide other valid
+        // catalog products from search.
+        const response = await API.GET("ProductVariant/detailed");
+        const variants = getRows(response);
+        variants.forEach((variant) => {
             if (!variant?.productid || !variant?.variantid) return;
 
             const productKey = String(variant.productid);
@@ -410,6 +440,13 @@ export default function HomeScreen() {
               variants: [],
             };
 
+            // A product fetched above may not carry its `variants` array.
+            if (!Array.isArray(currentProduct.variants)) currentProduct.variants = [];
+            if (currentProduct.variants.some((item) => item?.variantid === variant.variantid)) {
+              productMap.set(productKey, currentProduct);
+              return;
+            }
+
             currentProduct.variants.push({
               variantid: variant.variantid,
               variantname: variant.variantname,
@@ -427,8 +464,7 @@ export default function HomeScreen() {
             });
 
             productMap.set(productKey, currentProduct);
-          });
-        }
+        });
 
         if (!cancelled) {
           setSearchedProducts(

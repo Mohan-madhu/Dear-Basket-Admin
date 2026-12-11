@@ -250,7 +250,7 @@ export default function LoginScreen({ navigation }) {
       {/* Signup Link */}
       <View className="mt-7 flex-row justify-center">
         <Text className="text-gray-500">Don't have an account? </Text>
-        <TouchableOpacity onPress={() => navigation.navigate("NewUser")}>
+        <TouchableOpacity onPress={() => navigation.navigate("SignUp")}>
           <Text className="text-blue-500 font-semibold">Sign Up</Text>
         </TouchableOpacity>
       </View>

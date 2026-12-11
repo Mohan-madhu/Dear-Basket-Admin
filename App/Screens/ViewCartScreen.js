@@ -199,6 +199,7 @@ const ViewCartScreen = () => {
     const cityRef = useRef(null);
     const stateRef = useRef(null);
     const postalCodeRef = useRef(null);
+    const checkedDailyMilkUserRef = useRef(null);
 
     const [userData, setUserData] = useState(null);
     const [USERTYPE, SETUSERTYPE] = useState();
@@ -334,10 +335,16 @@ const ViewCartScreen = () => {
 
 
             console.log("User TransID:", userData.transid);
-            const res = await API.GET("user/dailymilk-active-check/" + userData.transid);
+            // Booking status is time-sensitive. A cached result can retain an
+            // active Daily Milk flag after a booking becomes inactive.
+            const res = await API.GET_FRESH("user/dailymilk-active-check/" + userData.transid);
             console.log("API Response for CheckAlreadyRegistered:", res);
             console.log("CheckAlreadyRegistered Response:", res);
-            const registrations = Array.isArray(res?.Response) ? res.Response : [];
+            const registrations = Array.isArray(res?.Response)
+                ? res.Response
+                : Array.isArray(res)
+                    ? res
+                    : [];
             if (registrations.length === 0) {
                 setisdailymilkuser(false)
                 setDeliveryOption(1);
@@ -363,12 +370,12 @@ const ViewCartScreen = () => {
     };
 
     useEffect(() => {
-        //  console.log("User Data Changed:", userData);
-        const checkUser = async () => {
-            console.log("Checking if user is a Daily Milk user...");
-            await CheckAlreadyRegistered();
-        };
-        checkUser();
+        const userId = userData?.transid;
+        if (!userId || checkedDailyMilkUserRef.current === userId) return;
+
+        checkedDailyMilkUserRef.current = userId;
+        console.log("Checking if user is a Daily Milk user...");
+        CheckAlreadyRegistered();
     }, [userData]);
 
     useEffect(() => {

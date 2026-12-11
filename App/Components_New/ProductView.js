@@ -41,7 +41,7 @@ const formatProductWeight = (weight) => {
 };
 
 
-const ProductView = ({ product, variants, selectedvariantid }) => {
+const ProductView = ({ product, variants = [], selectedvariantid }) => {
 
 
     const allCart = useSelector((state) => state.cart.cart || []);
@@ -59,13 +59,14 @@ const ProductView = ({ product, variants, selectedvariantid }) => {
 
 
 
-    var variantsLength = variants.length
+    const normalizedVariants = Array.isArray(variants) ? variants.filter(Boolean) : [];
+    const variantsLength = normalizedVariants.length;
 
     const { setLoading } = useLoading();
 
 
     const [selectedVariant, setSelectedVariant] = useState(
-        variants.find(v => v.variantid === selectedvariantid) || variants[0] // fallback if no match
+        normalizedVariants.find(v => v.variantid === selectedvariantid) || normalizedVariants[0] // fallback if no match
     );
     const [selectedImageIndex, setSelectedImageIndex] = useState(0);
     const [zoomModalVisible, setZoomModalVisible] = useState(false);
@@ -105,13 +106,14 @@ const ProductView = ({ product, variants, selectedvariantid }) => {
 
 
 
-    const [variantImages, setVariantImages] = useState(selectedVariant?.images || []);
+    const selectedVariantImages = Array.isArray(selectedVariant?.images)
+        ? selectedVariant.images
+        : [];
     useEffect(() => {
-        // In case selectedVariant changes from parent
-        if (selectedVariant?.images) {
-            setVariantImages(selectedVariant.images);
-        }
-    }, [selectedVariant]);
+        // Keep the selected image index valid when switching to a variant
+        // with fewer images or no image data.
+        setSelectedImageIndex((current) => Math.min(current, Math.max(selectedVariantImages.length - 1, 0)));
+    }, [selectedVariant, selectedVariantImages.length]);
     const navigation = useNavigation();
 
 
@@ -120,9 +122,9 @@ const ProductView = ({ product, variants, selectedvariantid }) => {
 
     // Auto-scroll images every 3 seconds
     useEffect(() => {
-        if (selectedVariant?.images && selectedVariant?.images?.length > 1) {
+        if (selectedVariantImages.length > 1) {
             const timer = setInterval(() => {
-                const nextIndex = (selectedImageIndex + 1) % selectedVariant?.images?.length;
+                const nextIndex = (selectedImageIndex + 1) % selectedVariantImages.length;
                 setSelectedImageIndex(nextIndex);
 
                 // Scroll to the thumbnail
@@ -134,7 +136,7 @@ const ProductView = ({ product, variants, selectedvariantid }) => {
 
             return () => clearInterval(timer);
         }
-    }, [selectedImageIndex, selectedVariant?.images?.length]);
+    }, [selectedImageIndex, selectedVariantImages.length]);
 
     const handleImageSelect = (index) => {
         setSelectedImageIndex(index);
@@ -564,7 +566,9 @@ const ProductView = ({ product, variants, selectedvariantid }) => {
                             >
                                 <Image
                                     cachePolicy="memory-disk"
-                                    source={{ uri: getImageUrl(selectedVariant?.images[selectedImageIndex]) }}
+                                    source={selectedVariantImages[selectedImageIndex]
+                                        ? { uri: getImageUrl(selectedVariantImages[selectedImageIndex]) }
+                                        : require('../../assets/icon.png')}
 
                                     style={{ width: "100%", aspectRatio: 1 }}
                                     contentFit='contain'
@@ -646,7 +650,7 @@ const ProductView = ({ product, variants, selectedvariantid }) => {
                             ))} */}
 
 
-                                {selectedVariant?.images?.map((img, index) => (
+                                {selectedVariantImages.map((img, index) => (
                                     <View key={index} className="relative mb-2 mr-2">
                                         <TouchableOpacity
                                             onPress={() => handleImageSelect(index)}
@@ -930,7 +934,7 @@ const ProductView = ({ product, variants, selectedvariantid }) => {
                         showsHorizontalScrollIndicator={false}
                         className="pb-2"
                     >
-                        {variants.map((variant) => (
+                        {normalizedVariants.map((variant) => (
                             <TouchableOpacity
                                 key={variant?.variantid}
                                 className="mr-4"
@@ -973,11 +977,15 @@ const ProductView = ({ product, variants, selectedvariantid }) => {
                             <Text className="text-white text-2xl">×</Text>
                         </TouchableOpacity>
                         <ZoomableImage
-                            source={{ uri: getImageUrl(selectedVariant?.images[selectedImageIndex]) }}
+                            source={selectedVariantImages[selectedImageIndex]
+                                ? { uri: getImageUrl(selectedVariantImages[selectedImageIndex]) }
+                                : require('../../assets/icon.png')}
                             style={{ width: width - 40, height: width - 40 }}
                         />
                         <Text className="text-white mt-2">
-                            {selectedImageIndex + 1} of {selectedVariant?.images.length}
+                            {selectedVariantImages.length > 0
+                                ? `${selectedImageIndex + 1} of ${selectedVariantImages.length}`
+                                : 'No images'}
                         </Text>
                     </View>
                 </Modal>

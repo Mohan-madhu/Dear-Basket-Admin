@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { createMaterialTopTabNavigator } from "@react-navigation/material-top-tabs";
 import { Image } from "expo-image";
+import * as DocumentPicker from "expo-document-picker";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import QRCodeGenerator from "qrcode";
@@ -73,6 +74,15 @@ const formatDate = (value) => {
   if (!value) return "N/A";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString("en-IN");
+};
+const isValidDob = (value) => {
+  if (!value.trim()) return true;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return false;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return date.getFullYear() === Number(match[1]) && date.getMonth() === Number(match[2]) - 1 && date.getDate() === Number(match[3]) && date <= today;
 };
 
 const profileUri = (value) => {
@@ -789,12 +799,50 @@ export default function ManageUsersScreen() {
     setEditorVisible(true);
   };
 
+  const pickProfileImage = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ["image/jpeg", "image/png", "image/jpg"],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled) return;
+
+      const asset = result.assets?.[0];
+      if (!asset?.uri) return;
+      setLoading(true, "Uploading profile image...");
+      const uploadResult = await API.UPLOAD("FileUpload", {
+        uri: asset.uri,
+        name: asset.name || "profile-image.jpg",
+        type: asset.mimeType || "image/jpeg",
+      }, { path: "User Profile" });
+      const profilePath = uploadResult?.virtualPath;
+      if (!profilePath) throw new Error("The image upload did not return a saved path.");
+      setField("profile", profilePath);
+    } catch (error) {
+      console.error("Profile image upload failed:", error);
+      Alert.alert("Upload Failed", getUserFacingErrorMessage(error, "Unable to upload profile image."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const setField = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const handleMobileChange = (value) => {
+    const mobile = value.replace(/\D/g, "").slice(0, 10);
+    setForm((current) => ({
+      ...current,
+      mobile,
+      // The Admin signup flow uses the mobile number as the login username.
+      // Keep the two values synchronized instead of allowing keyboard
+      // autofill or a second editable field to change the submitted identity.
+      ...(editing ? {} : { username: mobile }),
+    }));
+  };
   const validate = () => {
     if (!form.name.trim()) return "Name is required.";
     if (!editing && !/^\d{10}$/.test(form.mobile.trim())) return "Mobile must contain 10 digits.";
     if (!editing && !form.username.trim()) return "Username is required.";
-    if (form.dob && !/^\d{4}-\d{2}-\d{2}$/.test(form.dob.trim())) return "DOB must use YYYY-MM-DD.";
+    if (!isValidDob(form.dob)) return "DOB must be a real date in YYYY-MM-DD format and cannot be in the future.";
     if (!editing && !form.password.trim()) return "Password is required when creating an account.";
     return null;
   };
@@ -966,7 +1014,7 @@ export default function ManageUsersScreen() {
               <FormField
                 label="Mobile"
                 value={form.mobile}
-                onChangeText={(value) => setField("mobile", value.replace(/\D/g, "").slice(0, 10))}
+                onChangeText={handleMobileChange}
                 keyboardType="phone-pad"
                 maxLength={10}
                 editable={!editing}
@@ -976,12 +1024,27 @@ export default function ManageUsersScreen() {
                 label="Username"
                 value={form.username}
                 onChangeText={(value) => setField("username", value)}
-                editable={!editing}
-                helperText={editing ? "Username cannot be changed after account creation." : null}
+                editable={false}
+                helperText="Username is the mobile number and is set automatically."
               />
               <FormField label="Date of Birth" value={form.dob} onChangeText={(value) => setField("dob", value)} placeholder="YYYY-MM-DD" />
               <FormField label="Address" value={form.address} onChangeText={(value) => setField("address", value)} multiline />
-              <FormField label="Profile Image Path" value={form.profile} onChangeText={(value) => setField("profile", value)} placeholder="Optional image URL or stored path" />
+              <View className="mb-3">
+                <Text className="text-xs font-bold text-gray-700 mb-1.5">Profile Image</Text>
+                <View className="border border-gray-300 bg-gray-50 rounded-xl p-3">
+                  <TouchableOpacity
+                    onPress={pickProfileImage}
+                    className="min-h-11 rounded-lg bg-blue-600 items-center justify-center"
+                  >
+                    <Text className="text-white text-sm font-bold">
+                      {form.profile && form.profile !== "No File Uploaded" ? "Replace Profile Image" : "Choose Profile Image"}
+                    </Text>
+                  </TouchableOpacity>
+                  <Text className="text-[10px] text-gray-500 mt-2" numberOfLines={2}>
+                    {form.profile && form.profile !== "No File Uploaded" ? "Image uploaded and ready to save." : "Optional JPG or PNG image."}
+                  </Text>
+                </View>
+              </View>
               <PasswordField
                 label={editing ? "Password" : "Password"}
                 value={form.password}

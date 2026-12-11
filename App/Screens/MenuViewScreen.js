@@ -11,7 +11,7 @@ import {
   isFeatureEnabled,
 } from "../../App_Utils/Services/FeatureSettingsService";
 import { MENU_KIND, getMenuKind } from "../../App_Utils/Utils/menuIdentity";
-import { Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 
 const log = (val = "", msg = "") => {
   console.log(`[MENU VIEW SCREEN] ${msg}`, val);
@@ -20,6 +20,7 @@ const log = (val = "", msg = "") => {
 export default function MenuViewScreen({ MENU, dailyMilkRefreshKey }) {
   //log(MENU);
   const [ROLE, setROLE] = useState(null);
+  const [roleLoaded, setRoleLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [sections, setSections] = useState([]);
   const [featureSettings, setFeatureSettings] = useState(null);
@@ -28,10 +29,12 @@ export default function MenuViewScreen({ MENU, dailyMilkRefreshKey }) {
   const getRole = async () => {
     try {
       const role = await Storage.getData("ROLE");
-      setROLE(role || null);
+      setROLE(role ? String(role).toUpperCase() : null);
     } catch (error) {
       log(error, "Failed to get ROLE");
       setROLE(null);
+    } finally {
+      setRoleLoaded(true);
     }
   };
 
@@ -80,7 +83,25 @@ export default function MenuViewScreen({ MENU, dailyMilkRefreshKey }) {
     return <DearFoodieScreen />;
   }
 
-  if (ROLE && menuKind === MENU_KIND.DAILY_MILK) {
+  if (menuKind === MENU_KIND.DAILY_MILK && (!roleLoaded || !featureSettings)) {
+    return (
+      <View className="flex-1 items-center justify-center bg-white">
+        <ActivityIndicator size="large" color="#2563EB" />
+        <Text className="mt-3 text-sm text-gray-500">Loading Daily Milk...</Text>
+      </View>
+    );
+  }
+
+  if (menuKind === MENU_KIND.DAILY_MILK) {
+    if (!ROLE) {
+      return (
+        <View className="flex-1 items-center justify-center bg-white px-6">
+          <Text className="text-center text-base font-semibold text-gray-800">
+            Your session is not ready. Please sign in again.
+          </Text>
+        </View>
+      );
+    }
     if (!isFeatureEnabled(featureSettings, FEATURE_KEYS.DAILY_MILK)) {
       return (
         <View className="flex-1 items-center justify-center bg-slate-950 px-6">

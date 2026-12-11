@@ -30,6 +30,13 @@ export default function CartScreen({ cart, favorites, onToggleFavorite }) {
 
     const canIncrementItem = (item) => Number(item?.orderquantity || 0) < getAvailableStock(item);
 
+    const getImageUri = (item = {}) => {
+        const imagePath = item.imageurl || item.product?.imageurl || item.variantimage;
+        return typeof imagePath === "string" && imagePath.trim()
+            ? imagePath.replace("~", Config.BASE_URL)
+            : null;
+    };
+
     const renderStars = (rating = 4) => {
         const fullStars = Math.floor(rating); // Full star count
         const hasHalfStar = rating % 1 >= 0.5; // Check if there's a half star
@@ -133,13 +140,19 @@ export default function CartScreen({ cart, favorites, onToggleFavorite }) {
                     >
                         {/* Product Image Container */}
                         <View className="relative justify-center mr-6">
-                            <Image
-                                source={{ uri: item.imageurl.replace("~", Config.BASE_URL) }}
-                                style={{ width: 100, height: 100, borderRadius: 8 }}
-                                contentFit="fill"
-                                transition={300}
-                                cachePolicy="memory-disk"
-                            />
+                            {getImageUri(item) ? (
+                                <Image
+                                    source={{ uri: getImageUri(item) }}
+                                    style={{ width: 100, height: 100, borderRadius: 8 }}
+                                    contentFit="fill"
+                                    transition={300}
+                                    cachePolicy="memory-disk"
+                                />
+                            ) : (
+                                <View className="w-[100px] h-[100px] rounded-lg bg-gray-200 items-center justify-center">
+                                    <Ionicons name="image-outline" size={28} color="#6b7280" />
+                                </View>
+                            )}
 
 
                             {/* Action Buttons Container */}

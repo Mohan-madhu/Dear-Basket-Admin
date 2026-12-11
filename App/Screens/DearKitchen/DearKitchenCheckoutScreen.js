@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -164,6 +164,7 @@ export default function DearKitchenCheckoutScreen() {
   const { setLoading: setGlobalLoading } = useLoading();
   const [loading, setLoading] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
+  const checkoutOrderIdRef = useRef(null);
   const [userData, setUserData] = useState(null);
   const [kitchenDetail, setKitchenDetail] = useState(null);
   const [selectedMealTypeId, setSelectedMealTypeId] = useState(null);
@@ -364,7 +365,11 @@ export default function DearKitchenCheckoutScreen() {
       return;
     }
 
-    const orderId = buildDearKitchenOrderId();
+    // Keep the same id while this checkout remains in progress. If the
+    // response is lost and the customer retries, the server can return the
+    // already-committed transaction instead of creating a duplicate order.
+    const orderId = checkoutOrderIdRef.current || buildDearKitchenOrderId();
+    checkoutOrderIdRef.current = orderId;
     const deliveryDate = selectedDeliveryDate || getISTDateString();
     const payload = buildDearKitchenOrderPayload({
       userData,
@@ -399,13 +404,15 @@ export default function DearKitchenCheckoutScreen() {
       setPlacingOrder(true);
       setGlobalLoading(true, "Placing Dear Kitchen order...");
 
-      const orderRes = await DearKitchenAPI.POST("Orders", payload);
-      const createdOrder = Array.isArray(orderRes) ? orderRes[0] : orderRes?.Response?.[0] || orderRes?.Response || null;
+      const orderRes = await DearKitchenAPI.POST("Orders/checkout", {
+        ...payload,
+        orderid: orderId,
+        items: orderDetails,
+      });
+      const createdOrder = Array.isArray(orderRes)
+        ? orderRes[0]
+        : orderRes?.Response?.order || orderRes?.Response?.[0] || orderRes?.Response || null;
       const createdOrderId = createdOrder?.orderid || orderId;
-
-      for (const detail of orderDetails.map((item) => ({ ...item, orderid: createdOrderId }))) {
-        await DearKitchenAPI.POST("OrderItems", detail);
-      }
 
       await Storage.storeData(getDearKitchenAddressKey(userData), {
         address: address.trim(),
@@ -431,6 +438,7 @@ export default function DearKitchenCheckoutScreen() {
 
           if (paymentError.stage === "already-paid") {
             dispatch(clearCartBySource({ source: "dearkitchen" }));
+            checkoutOrderIdRef.current = null;
             Alert.alert(
               "Success",
               "Payment already completed for this order.",
@@ -456,6 +464,7 @@ export default function DearKitchenCheckoutScreen() {
               console.error("Failed to cancel unpaid Dear Kitchen order:", cancelError);
             }
 
+            checkoutOrderIdRef.current = null;
             Alert.alert(
               "Payment",
               paymentError.message || "Payment was cancelled. Please try again."
@@ -464,6 +473,7 @@ export default function DearKitchenCheckoutScreen() {
           }
 
           dispatch(clearCartBySource({ source: "dearkitchen" }));
+          checkoutOrderIdRef.current = null;
           Alert.alert(
             "Payment pending",
             "Payment received. We are confirming it - please check My Orders in a moment.",
@@ -479,6 +489,7 @@ export default function DearKitchenCheckoutScreen() {
       }
 
       dispatch(clearCartBySource({ source: "dearkitchen" }));
+      checkoutOrderIdRef.current = null;
       Alert.alert(
         "Success",
         paymentMethod === "ONLINE"

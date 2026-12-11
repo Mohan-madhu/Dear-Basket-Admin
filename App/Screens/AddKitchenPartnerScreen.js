@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import Icon from "react-native-vector-icons/MaterialIcons";
-import { API, DearKitchenAPI, getUserFacingErrorMessage } from "../../App_Utils/Services/APIService";
+import { API, getUserFacingErrorMessage } from "../../App_Utils/Services/APIService";
 import Storage from "../../App_Utils/Services/StorageService";
 import { useLoading } from "../../App_Utils/Contexts/LoadingContext";
 import Toaster from "../../App_Utils/Services/ToastService";
@@ -35,45 +35,6 @@ const getAdminId = async () => {
   const userId = await Storage.getData("USERID");
   const user = await Storage.getData("USER");
   return data?.transid || userId || user || "ADMIN";
-};
-
-const pickReturnedId = (res) =>
-  res?.UserId ||
-  res?.userid ||
-  res?.userId ||
-  res?.Response?.[0]?.transid ||
-  res?.Response?.[0]?.userid ||
-  res?.Response?.[0]?.id ||
-  res?.Response?.transid ||
-  res?.Response?.userid ||
-  res?.Response?.id ||
-  res?.transid ||
-  res?.userid ||
-  res?.id ||
-  null;
-
-const normalizeMobile = (value) => String(value || "").replace(/[^0-9]/g, "");
-
-const findCreatedKitchenPartnerId = async (mobile) => {
-  const usersRes = await API.GET("User");
-  const users = Array.isArray(usersRes?.Response) ? usersRes.Response : [];
-  const targetMobile = normalizeMobile(mobile);
-  const mobileMatches = users.filter((item) => {
-    const itemMobile = normalizeMobile(item?.mobile);
-    return (
-      itemMobile === targetMobile ||
-      itemMobile.endsWith(targetMobile) ||
-      targetMobile.endsWith(itemMobile)
-    );
-  });
-
-  const createdUser =
-    mobileMatches.find((item) => {
-    const userType = String(item?.usertype || "").trim().toLowerCase();
-      return userType.includes("kitchen");
-    }) || mobileMatches[0];
-
-  return createdUser?.transid || createdUser?.userid || createdUser?.id || null;
 };
 
 const Field = ({
@@ -174,54 +135,15 @@ const AddKitchenPartnerScreen = () => {
         pincode: form.pincode.trim(),
       };
 
-      const userRes = await API.POST("UserSignUp", signupPayload);
-      console.log("Kitchen partner signup response:", userRes);
-      const signupFailed =
-        Number(userRes?.Status ?? 1) === 0 ||
-        String(userRes?.Message || "").toLowerCase().includes("invalid");
-
-      if (signupFailed) {
-        throw new Error(userRes?.Message || "Failed to create partner login.");
-      }
-
-      const partnerUserId = pickReturnedId(userRes) || await findCreatedKitchenPartnerId(mobile);
-
-      if (!partnerUserId) {
-        throw new Error(
-          userRes?.Message ||
-            userRes?.message ||
-            "Kitchen partner user id was not returned."
-        );
-      }
-
-      await DearKitchenAPI.POST("Kitchens", {
-        partneruserid: partnerUserId,
+      const result = await API.POST("UserSignUp/PartnerKitchen", {
+        ...signupPayload,
         kitchenname: form.kitchenname.trim(),
-        description: "",
-        cuisinetype: "",
         cookgender: form.cookgender.trim(),
-        fssainumber: "",
-        profileimage: "",
-        coverimage: "",
-        address: form.address.trim(),
-        city: form.city.trim(),
-        state: form.state.trim(),
-        pincode: form.pincode.trim(),
-        latitude: "",
-        longitude: "",
-        ishalal: 0,
-        ispureveg: 0,
-        isactive: 1,
-        isapproved: 1,
-        isopen: 0,
-        allowprebooking: 0,
-        payoutaccountname: "",
-        payoutgpaynumber: "",
-        payoutbankname: "",
-        payoutaccountnumber: "",
-        payoutifsc: "",
-        rcu: adminId,
       });
+
+      if (Number(result?.Status ?? 1) === 0) {
+        throw new Error(result?.Message || "Failed to create kitchen partner.");
+      }
 
       Toaster.successtop("Kitchen partner created");
       navigation.goBack();

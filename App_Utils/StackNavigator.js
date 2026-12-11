@@ -13,6 +13,7 @@ import SidebarScreen from "../App/Screens/SideBarForHomeScreen";
 import ProductScreen from "../App/Components/ProductScreen";
 import NewProduct from "../App/Screens/NewProduct";
 import NewUser from "../App/Screens/NewUser";
+import SignUp from "../App/Screens/SignUp";
 import DailyMilkRegistrationScreen from "../App/Screens/DailyMilkRegistrationScreen";
 import QR_Popup from "../App/Components/QR_PopupComponent";
 import EachOrderDetails from "../App/Components/EachOrderDetails";
@@ -72,6 +73,7 @@ import { withAdminRoleGuard } from "./Navigation/AdminRoleGuard";
 const AdminDashboardScreenGuarded = withAdminRoleGuard(AdminDashboardScreen);
 const AdminDashboardGuarded = withAdminRoleGuard(AdminDashboard);
 const NewUserGuarded = withAdminRoleGuard(NewUser);
+const NewProductGuarded = withAdminRoleGuard(NewProduct);
 const ManageUsersScreenGuarded = withAdminRoleGuard(ManageUsersScreen);
 const PartnerApplicationApprovalScreenGuarded = withAdminRoleGuard(PartnerApplicationApprovalScreen);
 const AdminFeatureSettingsScreenGuarded = withAdminRoleGuard(AdminFeatureSettingsScreen);
@@ -86,6 +88,9 @@ const OfferCreationPageGuarded = withAdminRoleGuard(OfferCreationPage);
 const ViewOffersPageGuarded = withAdminRoleGuard(ViewOffersPage);
 const ProductAndVariantScreenGuarded = withAdminRoleGuard(ProductAndVariantScreen);
 const VariantEditScreenGuarded = withAdminRoleGuard(VariantEditScreen);
+const ProductsNewScreenGuarded = withAdminRoleGuard(Products_New_Screen);
+const ProductsListScreenGuarded = withAdminRoleGuard(Products_List_Screen);
+const ProductViewMainGuarded = withAdminRoleGuard(ProductViewMain);
 const DailyMilkAccountsManageGuarded = withAdminRoleGuard(DailyMilk_AccountsManage);
 const DailyMilkUserAccountsManageGuarded = withAdminRoleGuard(DailyMilk_User_AccountsManage);
 const DailyMilkStatusScreenGuarded = withAdminRoleGuard(DailyMilkStatusScreen);
@@ -121,10 +126,11 @@ const StackNavigator = () => {
       <Stack.Screen name="Login" component={Login} />
       <Stack.Screen name="ForgotPassword" component={ForgotPassword} />
       <Stack.Screen name="NewUser" component={NewUserGuarded} />
+      <Stack.Screen name="SignUp" component={SignUp} />
 
       <Stack.Screen name="TypeListScreen" component={SidebarScreen} />
       <Stack.Screen name="ProductScreen" component={ProductScreen} />
-      <Stack.Screen name="NewProduct" component={NewProduct} />
+      <Stack.Screen name="NewProduct" component={NewProductGuarded} />
 
       <Stack.Screen name="QR_Popup" component={QR_Popup} />
       <Stack.Screen name="EachOrderDetails" component={EachOrderDetails} />
@@ -211,19 +217,19 @@ const StackNavigator = () => {
 
       <Stack.Screen
         name="Products_New"
-        component={Products_New_Screen}
+        component={ProductsNewScreenGuarded}
       />
 
       <Stack.Screen
         name="Products_List_Screen"
-        component={Products_List_Screen}
+        component={ProductsListScreenGuarded}
       />
 
 
 
       <Stack.Screen
         name="Prod"
-        component={ProductViewMain}
+        component={ProductViewMainGuarded}
       />
 
       <Stack.Screen name="ProductAndVariantScreen" component={ProductAndVariantScreenGuarded} />

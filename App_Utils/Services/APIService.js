@@ -42,6 +42,7 @@ const CACHE_BYPASS_PATTERNS = [
   /DailyMilkRegistration\/CheckUserForRegistration/i,
   /DailyMilkRegistration\/cancellation-/i,
   /DailyMilkBooking\/UserBookings/i,
+  /DailyMilkBooking\/GetUserPaymentDetails/i,
   /DearKitchen\/Orders/i,
 ];
 const cacheListeners = new Set();

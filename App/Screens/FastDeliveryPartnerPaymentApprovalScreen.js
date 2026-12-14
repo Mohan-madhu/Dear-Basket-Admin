@@ -42,18 +42,6 @@ const formatDateTime = (value) => {
 const getField = (row, properKey, typoKey) =>
   row?.[properKey] ?? row?.[typoKey] ?? null;
 
-const getApplicationOrderIds = (row) => {
-  const raw =
-    row?.payoutapplicationkitchenorderids ||
-    row?.payoutapplicationorderids ||
-    row?.orderids ||
-    row?.productorderids ||
-    "";
-  return String(raw)
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-};
 
 const normalizeStatus = (row) =>
   String(row?.payoutapplicationstatus || row?.payputapplicationstatus || "Applied");
@@ -226,40 +214,11 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
     });
   }, [groupedPartners]);
 
-  const syncKitchenPayoutOrders = async (row, status, updaterId) => {
-    const orderIds = getApplicationOrderIds(row);
-    if (!orderIds.length) return { orderIds: [], failedOrderIds: [] };
-
-    const results = await Promise.allSettled(
-      orderIds.map(async (orderid) => {
-        await API.PUT("DearKitchen/Orders", {
-          orderid,
-          partnerpayoutapplicationid: row?.payoutapplicationid,
-          partnerpayoutapplicationstatus: status,
-          partnerpayoutpaid: status === "Paid" ? "1" : "0",
-          luu: updaterId || "ADMIN",
-        });
-        return orderid;
-      })
-    );
-
-    return {
-      orderIds,
-      failedOrderIds: results
-        .map((result, index) => (result.status === "rejected" ? orderIds[index] : null))
-        .filter(Boolean),
-    };
-  };
-
-  const runAction = async (label, apiPath, payload, row = null, kitchenStatus = null) => {
+  const runAction = async (label, apiPath, payload) => {
     try {
       setActionLoading(true);
       loadingRef.current?.(true, `${label}...`);
       await API.PUT(apiPath, payload);
-      let kitchenSync = { orderIds: [], failedOrderIds: [] };
-      if (row && kitchenStatus) {
-        kitchenSync = await syncKitchenPayoutOrders(row, kitchenStatus, payload?.luu);
-      }
       await loadAll(false);
       if (selectedApplication?.payoutapplicationid === payload?.payoutapplicationid) {
         try {
@@ -271,19 +230,7 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
           setLoadError(getUserFacingErrorMessage(error, "Payout action succeeded, but the list could not be refreshed."));
         }
       }
-      if (kitchenSync.failedOrderIds.length === kitchenSync.orderIds.length && kitchenSync.orderIds.length) {
-        Alert.alert(
-          "Kitchen sync failed",
-          `${label} succeeded, but all ${kitchenSync.orderIds.length} DearKitchen order syncs failed.`
-        );
-      } else if (kitchenSync.failedOrderIds.length) {
-        Alert.alert(
-          "Partial success",
-          `${label} succeeded, but ${kitchenSync.failedOrderIds.length} of ${kitchenSync.orderIds.length} DearKitchen order syncs failed.`
-        );
-      } else {
-        Alert.alert("Success", `${label} successful.`);
-      }
+      Alert.alert("Success", `${label} successful.`);
     } catch (error) {
       Alert.alert("Error", getUserFacingErrorMessage(error, `Failed to ${label.toLowerCase()}.`));
     } finally {
@@ -302,7 +249,7 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
             payoutapplicationid: row?.payoutapplicationid,
             payoutapplicationapprovedby: adminId || adminName || "ADMIN",
             luu: adminId || "ADMIN",
-          }, row, "Approved"),
+          }),
       },
     ]);
   };
@@ -325,7 +272,7 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
       payoutapplicationrejectedby: adminId || adminName || "ADMIN",
       payputapplicationrejectedreason: rejectReason.trim(),
       luu: adminId || "ADMIN",
-    }, rejectTarget, "Rejected");
+    });
     setRejectTarget(null);
     setRejectReason("");
   };
@@ -340,7 +287,7 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
             payoutapplicationid: row?.payoutapplicationid,
             payoutapplicationamountpaidby: adminId || adminName || "ADMIN",
             luu: adminId || "ADMIN",
-          }, row, "Paid"),
+          }),
       },
     ]);
   };
@@ -355,7 +302,7 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
             payoutapplicationid: row?.payoutapplicationid,
             payoutapplicationcancelledby: adminId || adminName || "ADMIN",
             luu: adminId || "ADMIN",
-          }, row, "Cancelled"),
+          }),
       },
     ]);
   };

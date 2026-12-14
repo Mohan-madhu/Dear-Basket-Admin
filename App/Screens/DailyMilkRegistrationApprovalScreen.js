@@ -58,7 +58,7 @@ const DailyMilkRegistrationApprovalScreen = () => {
   const fetchPendingRegistrations = async () => {
     try {
       setLoading(true, "Fetching registrations...");
-      const res = await API.GET("DailyMilkBooking/DailyMilkApproval");
+      const res = await API.GET_FRESH("DailyMilkBooking/DailyMilkApproval");
       // QA change (CHG-004): the API returns rows in no fixed order (no ORDER BY in
       // DailyMilkBooking/DailyMilkApproval), so sort by request time, oldest first,
       // so the admin works through the queue in the order customers applied.
@@ -80,6 +80,10 @@ const DailyMilkRegistrationApprovalScreen = () => {
   };
 
   const confirmStatusUpdate = (transid, newStatus, item) => {
+    if (!item?.dailymilkbookingid) {
+      Alert.alert("Booking unavailable", "Refresh the list. If the booking ID is missing, contact support.");
+      return;
+    }
     const registrationKey = String(transid);
     if (actionGuardRef.current.has(registrationKey)) return;
 
@@ -118,14 +122,14 @@ const DailyMilkRegistrationApprovalScreen = () => {
         status: newStatus,
         luu: USER,
         userid: item.userid,
-        dailymilkbookingid: item.transid
+        dailymilkbookingid: item.dailymilkbookingid
       };
       console.log("Update Response:", payload);
       const res = await API.PUT("DailyMilkBooking/DailyMilkStatusUpdate", payload);
 
       Alert.alert(
         "Success",
-        `Registration ${newStatus === 1 ? "approved" : "rejected"} successfully`,
+        `Booking ${newStatus === 1 ? "approved" : "rejected"} successfully`,
         [{ text: "OK", onPress: fetchPendingRegistrations }]
       );
 
@@ -380,12 +384,10 @@ const DailyMilkRegistrationApprovalScreen = () => {
                       <Text className="text-gray-600 mt-1">
                         <Icon name="phone" size={14} color="#4b5563" /> {item.mobile}
                       </Text>
-                      {/* QA change (CHG-013): warn that Approve/Reject applies to every booking of
-                          this registration (backend updates WHERE dailymilkregistrationid = ...). */}
                       {sameRegistrationCount > 1 ? (
                         <View className="mt-2 self-start rounded-lg bg-amber-50 border border-amber-200 px-2 py-1">
                           <Text className="text-amber-800 text-xs font-semibold">
-                            {sameRegistrationCount} pending bookings for this customer · Approve/Reject applies to all of them
+                            {sameRegistrationCount} pending bookings for this customer · Only this booking will change
                           </Text>
                         </View>
                       ) : null}

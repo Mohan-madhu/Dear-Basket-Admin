@@ -60,7 +60,7 @@ const PartnerUserMappingScreen = () => {
   const fetchPartners = async () => {
     try {
       setLoading(true, "Fetching partners...");
-      const res = await API.GET("User");
+      const res = await API.GET_FRESH("User");
       setAllUsers(res?.Response || []);
     } catch (err) {
       Alert.alert("Error", "Failed to fetch partners");
@@ -73,8 +73,17 @@ const PartnerUserMappingScreen = () => {
   const fetchPartnerCustomers = async () => {
     try {
       setLoading(true, "Fetching customers...");
-      const res = await API.GET("DailyMilkRegistration");
-      setCustomers(res?.Response || []);
+      const res = await API.GET_FRESH("DailyMilkRegistration");
+      const registrations = new Map((res?.Response || []).map(row => [row.userid, row]));
+      // A partner must be assigned before a first-time customer can pay the deposit.
+      setCustomers(users.map(user => registrations.get(user.transid) || {
+        userid: user.transid,
+        name: user.name,
+        address: user.deliveryaddress || user.address,
+        mobile: user.mobile,
+        latitude: user.latitude,
+        longitude: user.longitude,
+      }));
     } catch (err) {
       Alert.alert("Error", "Failed to fetch customers");
       console.error(err);
@@ -95,6 +104,7 @@ const PartnerUserMappingScreen = () => {
   };
 
   const handlePartnerSelect = async (partner) => {
+    setCustomers([]);
     setSelectedPartner(partner);
     setSelectedCustomers([]);
     setDeliveryTypes({});
@@ -205,14 +215,11 @@ const PartnerUserMappingScreen = () => {
     const newSelected = customers
       .filter(
         (c) =>
-          GetUserData(c.userid)?.mappedpartnerid === selectedPartner?.transid &&
-          !selectedCustomers.includes(c.userid)
+          GetUserData(c.userid)?.mappedpartnerid === selectedPartner?.transid
       )
       .map((c) => c.userid);
 
-    if (newSelected.length > 0) {
-      setSelectedCustomers((prev) => [...prev, ...newSelected]);
-    }
+    setSelectedCustomers(newSelected);
 
     const existingDeliveryTypes = {};
     customers.forEach((customer) => {
@@ -228,7 +235,7 @@ const PartnerUserMappingScreen = () => {
       ...existingDeliveryTypes,
       ...prev,
     }));
-  }, [customers, selectedPartner, selectedCustomers, userMap]);
+  }, [customers, selectedPartner, userMap]);
 
   const renderProfileImage = (profile) => {
     if (!profile || profile === "No File Uploaded") {
@@ -437,7 +444,7 @@ const PartnerUserMappingScreen = () => {
 
                   return (
                     <View
-                      key={customer.transid}
+                      key={customer.userid}
                       className="bg-gray-50 p-3 rounded-lg border border-gray-200"
                     >
                       <View className="flex-row items-center justify-between">
@@ -454,7 +461,7 @@ const PartnerUserMappingScreen = () => {
                           <View className="flex-row items-center mt-1">
                             <Icon name="people" size={14} color="#6b7280" />
                             <Text className="text-gray-600 text-sm ml-1">
-                              Family: {customer.familymembers}
+                              {customer.transid ? `Family: ${customer.familymembers}` : "Awaiting registration"}
                             </Text>
                           </View>
                         </View>

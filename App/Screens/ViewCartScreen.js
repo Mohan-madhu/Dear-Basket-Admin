@@ -31,7 +31,7 @@ import {
     useSharedValue,
     withSpring,
 } from "react-native-reanimated";
-import { API } from "../../App_Utils/Services/APIService";
+import { API, getUserFacingErrorMessage } from "../../App_Utils/Services/APIService";
 import Storage from "../../App_Utils/Services/StorageService";
 import * as Location from "expo-location";
 import { Image } from 'expo-image';
@@ -199,6 +199,7 @@ const ViewCartScreen = () => {
     const cityRef = useRef(null);
     const stateRef = useRef(null);
     const postalCodeRef = useRef(null);
+    const checkoutInProgress = useRef(false);
     const checkedDailyMilkUserRef = useRef(null);
 
     const [userData, setUserData] = useState(null);
@@ -351,6 +352,11 @@ const ViewCartScreen = () => {
                 setdeliveryfee(NORMAL_DELIVERY_CHARGE);
                 console.log("Not a Daily Milk User")
             } else if (isEnabledValue(registrations[0]?.status)) {
+                if (registrations[0]?.mappedpartnerid) {
+                    setUserData(current => current?.transid === userData.transid
+                        ? { ...current, mappedpartnerid: registrations[0].mappedpartnerid }
+                        : current);
+                }
                 setisdailymilkuser(true)
                 console.log("Daily Milk User")
             } else {
@@ -447,7 +453,7 @@ const ViewCartScreen = () => {
     };
 
     const ProceeedToPay = async () => {
-        if (isPlacingOrder) {
+        if (checkoutInProgress.current) {
             console.log("Already placing order, ignoring duplicate click");
             return;
         }
@@ -466,6 +472,7 @@ const ViewCartScreen = () => {
         }
 
         try {
+            checkoutInProgress.current = true;
             setIsPlacingOrder(true);
             log("Proceeding to Payment");
 
@@ -529,6 +536,7 @@ const ViewCartScreen = () => {
 
             const pendingOrderKey = `PENDING_CART_ORDER_${userData.transid}`;
             const cartFingerprint = JSON.stringify({
+                address, city, state, postalcode, latitudeNumber, longitudeNumber,
                 deliveryOption,
                 paymentMethod,
                 items: cart.map((item) => ({
@@ -614,9 +622,14 @@ const ViewCartScreen = () => {
                 "paymentstatus": "Pending"
             }
 
-            await Storage.storeData(pendingOrderKey, {
+            // Keep the same line IDs even when the server saved a line but its reply was lost.
+            const lineIds = cart.map((_, index) =>
+                (canResumePendingOrder && storedPendingOrder.lineIds?.[index]) || uuidv4()
+            );
+            await Storage.storeRequired(pendingOrderKey, {
                 productorderid: ProductOrderid,
                 cartFingerprint,
+                lineIds,
                 createdAt: new Date().toISOString(),
             });
 
@@ -639,7 +652,7 @@ const ViewCartScreen = () => {
                 setLoading(true, `Adding ${index + 1}. ${cartitem.productname + "(" + cartitem?.variantname + ")"} of ${cart.length} items to order...`);
 
                 const orderdetailsdata = {
-                    productorderdetailsid: uuidv4(),
+                    productorderdetailsid: lineIds[index],
                     productorderid: ProductOrderid,
                     productid: cartitem?.productid,
                     productname: cartitem?.productname,
@@ -711,10 +724,9 @@ const ViewCartScreen = () => {
                         return;
                     }
 
-                    Toaster.infotop("Payment received. We are confirming it - please check My Orders.");
-                    await Storage.removeData(pendingOrderKey);
-                    dispatch(clearNormalCart());
-                    navigation.navigate("MyOrdersScreen");
+                    Alert.alert("Payment unconfirmed", paymentError.message, [
+                        { text: "Check My Orders", onPress: () => navigation.navigate("MyOrdersScreen") },
+                    ]);
                     return;
                 }
             }
@@ -739,10 +751,11 @@ const ViewCartScreen = () => {
             navigation.navigate("MyOrdersScreen");
         } catch (error) {
             log(error.message, "ERROR");
-            Toaster.errortop("Error creating order");
+            Toaster.errortop(getUserFacingErrorMessage(error, "Error creating order"));
         } finally {
             setLoading(false);
-            setIsPlacingOrder(false); // ✅ IMPORTANT
+            checkoutInProgress.current = false;
+            setIsPlacingOrder(false);
 
         }
     };

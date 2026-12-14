@@ -52,16 +52,22 @@ async function getOrderIdentifierColumns(transaction) {
  * - direct productorderid values
  * - GUID values, if there is a GUID column present in tbl_product_orders
  */
-async function syncProductOrdersByPayout({
+async function syncOrdersByPayout({
   transaction,
   payoutapplicationid,
   payoutapplicationstatus,
   payoutapplicationorderids,
   markPaid = false,
+  partnerid,
+  creating = false,
   clearPayoutId = false,
   luu = null
 }) {
   const orderIds = parseOrderIds(payoutapplicationorderids);
+  if (creating && (!orderIds.length || new Set(orderIds.map(id => id.toLowerCase())).size !== orderIds.length)) {
+    throw Object.assign(new Error('Select distinct delivered orders.'), { status: 400 });
+  }
+  clearPayoutId = clearPayoutId || ['Cancelled', 'Rejected'].includes(payoutapplicationstatus);
 
   if (orderIds.length === 0) {
     return {
@@ -95,11 +101,19 @@ async function syncProductOrdersByPayout({
   request.input(
     'partnerpayoutapplicationstatus',
     sql.VarChar(sql.MAX),
-    payoutapplicationstatus || null
+    clearPayoutId ? null : payoutapplicationstatus || null
   );
   request.input('partnerpayoutpaid', sql.Bit, markPaid ? 1 : 0);
   request.input('luu', sql.VarChar(sql.MAX), luu);
 
+  request.input('claimId', sql.VarChar(sql.MAX), payoutapplicationid);
+  request.input('partner', sql.VarChar(sql.MAX), partnerid);
+  const available = `COALESCE(NULLIF(LTRIM(RTRIM(CONVERT(varchar(100), partnerpayoutapplicationid))), ''), '0')
+    IN ('0', 'Not Applied') AND ISNULL(partnerpayoutpaid, 0) = 0`;
+  const eligibility = creating
+    ? `mappedpartnerid = @partner AND (orderstatus = 'Delivered' OR orderdelivered = 1) AND ${available}`
+    : `(partnerpayoutapplicationid = @claimId OR (mappedpartnerid = @partner AND ${available}))
+       AND (@partnerpayoutpaid = 1 OR ISNULL(partnerpayoutpaid, 0) = 0)`;
   // Match against every usable id column found in table
   const whereParts = identifierColumns.map(col => {
     return `TRY_CONVERT(VARCHAR(100), ${col}) IN (${valueParams.join(',')})`;
@@ -113,12 +127,22 @@ async function syncProductOrdersByPayout({
       partnerpayoutpaid = @partnerpayoutpaid,
       luu = COALESCE(@luu, luu),
       lum = ${IST_NOW_SQL}
-    WHERE ${whereParts.join(' OR ')};
+    WHERE (${whereParts.join(' OR ')}) AND ${eligibility};
+    DECLARE @products int = @@ROWCOUNT;
 
-    SELECT @@ROWCOUNT AS affected;
+    UPDATE dbo.tbl_dk_orders
+    SET partnerpayoutapplicationid = @partnerpayoutapplicationid,
+        partnerpayoutapplicationstatus = @partnerpayoutapplicationstatus,
+        partnerpayoutpaid = @partnerpayoutpaid,
+        luu = COALESCE(@luu, luu), lum = ${IST_NOW_SQL}
+    WHERE CONVERT(varchar(100), orderid) IN (${valueParams.join(',')}) AND ${eligibility};
+    SELECT @products + @@ROWCOUNT AS affected;
   `;
 
   const result = await request.query(updateSql);
+  if (result.recordset[0]?.affected !== orderIds.length) {
+    throw Object.assign(new Error('Order eligibility changed. Refresh payout orders and try again.'), { status: 409 });
+  }
 
   return {
     updatedOrders: result.recordset[0]?.affected || 0,
@@ -195,9 +219,10 @@ async function updatePayoutStatus({
       return { notFound: true };
     }
 
-    const syncResult = await syncProductOrdersByPayout({
+    const syncResult = await syncOrdersByPayout({
       transaction,
       payoutapplicationid: payoutRow.payoutapplicationid,
+      partnerid: payoutRow.partnerid,
       payoutapplicationstatus: finalStatus,
       payoutapplicationorderids: payoutRow.payoutapplicationorderids,
       markPaid,
@@ -375,9 +400,11 @@ router.post('/', async (req, res, next) => {
 
     const inserted = insertResult.recordset[0];
 
-    const syncResult = await syncProductOrdersByPayout({
+    const syncResult = await syncOrdersByPayout({
       transaction,
       payoutapplicationid: inserted.payoutapplicationid,
+      creating: true,
+      partnerid,
       payoutapplicationstatus: 'Applied',
       payoutapplicationorderids: inserted.payoutapplicationorderids,
       markPaid: false,
@@ -397,6 +424,7 @@ router.post('/', async (req, res, next) => {
     try {
       await transaction.rollback();
     } catch (_) {}
+    if (err.status === 409 || err.status === 400) return res.status(err.status).json({ message: err.message });
     console.error('Error creating payout application:', err);
     next(err);
   }
@@ -742,9 +770,10 @@ router.put('/', async (req, res, next) => {
     const currentOrderIds = payoutRow?.payoutapplicationorderids || null;
     const markPaid = currentStatus === 'Paid' || currentStatus === 'Verified';
 
-    const syncResult = await syncProductOrdersByPayout({
+    const syncResult = await syncOrdersByPayout({
       transaction,
       payoutapplicationid,
+      partnerid: payoutRow.partnerid,
       payoutapplicationstatus: currentStatus,
       payoutapplicationorderids: currentOrderIds,
       markPaid,

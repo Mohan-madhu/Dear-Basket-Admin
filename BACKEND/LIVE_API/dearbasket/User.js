@@ -332,6 +332,28 @@ router.get('/user-details/:userid', async (req, res, next) => {
 });
 
 
+router.get('/daily-milk-partner/:userid', async (req, res, next) => {
+  const userid = clean(req.auth?.userId);
+  if (!userid || userid !== req.params.userid) {
+    return res.status(403).json({ message: 'Sign in again to check your delivery partner.' });
+  }
+  try {
+    await poolConnect;
+    const result = await pool.request()
+      .input('userid', sql.VarChar, userid)
+      .query(`
+        SELECT TOP 1 p.transid FROM tbl_user u
+        JOIN tbl_user p ON p.transid = u.mappedpartnerid
+        WHERE u.transid = @userid AND ISNULL(u.status, 1) = 1
+          AND UPPER(p.usertype) = 'PARTNER' AND ISNULL(p.status, 1) = 1;
+      `);
+    res.set('Cache-Control', 'no-store');
+    res.json({ assigned: result.recordset.length === 1 });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/dailymilk-active-check/:userid', async (req, res, next) => {
   try {
     await poolConnect;
@@ -339,7 +361,11 @@ router.get('/dailymilk-active-check/:userid', async (req, res, next) => {
     const result = await pool.request()
       .input('userid', sql.VarChar, req.params.userid)
       .query(`
-        select count(transid) as status from tbl_dailymilkbooking where bookingenddate  >= convert(date,getdate()) and bookingstartdate <= convert(date,GETdate()) and rcu  = @userid
+        SELECT TOP 1 1 AS status, u.mappedpartnerid
+        FROM tbl_dailymilkbooking b JOIN tbl_user u ON b.userid = u.transid
+        WHERE b.userid = @userid AND b.status = 1 AND b.mappedpartnerid = u.mappedpartnerid
+          AND CONVERT(date, DATEADD(MINUTE, 330, GETUTCDATE()))
+            BETWEEN CONVERT(date, b.bookingstartdate) AND CONVERT(date, b.bookingenddate)
       `);
 
     res.json({ Response: result.recordset });

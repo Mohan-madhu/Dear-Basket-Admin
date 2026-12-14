@@ -118,14 +118,14 @@ export async function payWithRazorpay({ orderType, orderId, userData, descriptio
     );
     const verification = unwrap(verifyResponse);
 
-    if (!verification?.success) {
+    if (verification?.success !== true) {
       throw new Error(verification?.message || "Payment verification failed.");
     }
 
     return { checkout: checkoutResult, verification };
   } catch (error) {
     throw new PaymentError(
-      getUserFacingErrorMessage(error, "Payment received but verification is pending."),
+      "We couldn’t confirm your payment. Check My Orders and your payment history before paying again.",
       "verify",
       error
     );
@@ -181,11 +181,11 @@ export async function payDailyMilkDeposit({ registration, userData }) {
       razorpay_signature: checkoutResult?.razorpay_signature,
     });
     const result = unwrap(response);
-    if (!result?.success) throw new Error(result?.message || "Payment verification failed.");
+    if (result?.success !== true) throw new Error(result?.message || "Payment verification failed.");
     return result;
   } catch (error) {
     throw new PaymentError(
-      getUserFacingErrorMessage(error, "Payment received; registration confirmation is still processing."),
+      "We couldn’t confirm your deposit. Refresh Daily Milk and check your payment history before paying again.",
       "verify",
       error
     );

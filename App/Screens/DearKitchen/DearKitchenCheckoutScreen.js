@@ -479,11 +479,9 @@ export default function DearKitchenCheckoutScreen() {
             return;
           }
 
-          dispatch(clearCartBySource({ source: "dearkitchen" }));
-          checkoutOrderIdRef.current = null;
           Alert.alert(
-            "Payment pending",
-            "Payment received. We are confirming it - please check My Orders in a moment.",
+            "Payment unconfirmed",
+            paymentError.message,
             [
               {
                 text: "OK",

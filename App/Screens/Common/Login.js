@@ -31,7 +31,8 @@ export default function LoginScreen({ navigation }) {
       const data = await Storage.getData("USER");
       const ROLE = await Storage.getData("ROLE");
       console.log(`Found ROLE=${ROLE}, userdata=${!!data}`);
-      if (ROLE && data) {
+      const token = await Storage.getData("ACCESS_TOKEN");
+      if (token && ROLE && data) {
         switch (ROLE.toUpperCase()) {
           case "ADMIN":
             navigation.replace("AdminDashboardScreen");

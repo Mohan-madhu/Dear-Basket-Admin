@@ -351,7 +351,7 @@ const QuickDateFilters = ({ selectedFilter, onChange }) => {
       horizontal
       showsHorizontalScrollIndicator={false}
       className="px-4 pt-3 pb-2"
-      contentContainerStyle={{ paddingRight: 16 }}
+      style={{ flexGrow: 0 }} contentContainerStyle={{ paddingRight: 16, alignItems: "center" }}
     >
       {DATE_FILTERS.map((item) => {
         const isActive = selectedFilter === item.key;
@@ -390,7 +390,7 @@ const EntryTypeFilters = ({ selectedFilter, onChange }) => {
       horizontal
       showsHorizontalScrollIndicator={false}
       className="px-4 pt-2 pb-3"
-      contentContainerStyle={{ paddingRight: 16 }}
+      style={{ flexGrow: 0 }} contentContainerStyle={{ paddingRight: 16, alignItems: "center" }}
     >
       {ENTRY_FILTERS.map((item) => {
         const isActive = selectedFilter === item.key;
@@ -430,7 +430,7 @@ const EntryTypeFilters = ({ selectedFilter, onChange }) => {
 // changes the numbers but not the card height, and the content below doesn't jump.
 const CompactStatCard = ({ title, value, subValue, icon, tint }) => {
   return (
-    <View className="flex-1 bg-white border border-gray-200 rounded-2xl px-3 py-3">
+    <View className="bg-white border border-gray-200 rounded-2xl px-3 py-3">
       <View className="flex-row items-center justify-between mb-2">
         <Text className="flex-1 text-[11px] text-gray-500 font-medium mr-1" numberOfLines={1}>{title}</Text>
         <Icon name={icon} size={15} color={tint} />
@@ -582,7 +582,7 @@ const SessionFilters = ({ selectedFilter, onChange }) => {
       horizontal
       showsHorizontalScrollIndicator={false}
       className="px-4 pt-0 pb-3"
-      contentContainerStyle={{ paddingRight: 16 }}
+      style={{ flexGrow: 0 }} contentContainerStyle={{ paddingRight: 16, alignItems: "center" }}
     >
       {SESSION_FILTERS.map((item) => {
         const isActive = selectedFilter === item.key;
@@ -633,7 +633,7 @@ const ProductFilters = ({ products, selectedFilter, onChange }) => {
         horizontal
         showsHorizontalScrollIndicator={false}
         className="px-4"
-        contentContainerStyle={{ paddingRight: 16 }}
+        style={{ flexGrow: 0 }} contentContainerStyle={{ paddingRight: 16, alignItems: "center" }}
       >
         {products.map((item) => {
           const isActive = selectedFilter === item.key;

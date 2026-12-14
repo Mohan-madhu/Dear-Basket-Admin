@@ -1,3 +1,4 @@
+import { navigationRef } from "./AuthNavigationService";
 import { Config } from "../../config";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -191,6 +192,18 @@ const fetchWithTimeout = async (url, options, timeout = 60000) => {
 
   try {
     const response = await Promise.race([fetch(url, options), timeoutPromise]);
+    if (response.status === 401 && options.headers?.Authorization) {
+      const token = await readAccessToken();
+      // A late response from a previous login must not clear a newer session.
+      if (token && options.headers.Authorization === `Bearer ${token}`) {
+        await AsyncStorage.multiRemove([AUTH_TOKEN_KEY, "USER", "USERID", "ROLE", "DATA"]);
+        await clearApiGetCache();
+        if (navigationRef.isReady()) {
+          navigationRef.resetRoot({ index: 0, routes: [{ name: "Login" }] });
+        }
+        throw new Error("Your session expired. Please sign in again.");
+      }
+    }
     const raw = await response.text();
     const contentType = response.headers?.get?.("content-type") || "";
     const isJsonLike =
@@ -220,9 +233,6 @@ const fetchWithTimeout = async (url, options, timeout = 60000) => {
     }
 
     if (!response.ok) {
-      if (response.status === 401) {
-        await AsyncStorage.removeItem(AUTH_TOKEN_KEY);
-      }
       throw new Error(
         data.Message ||
           data.message ||

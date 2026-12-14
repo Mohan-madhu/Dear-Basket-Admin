@@ -677,7 +677,7 @@ const DailyMilkBookingScreen = ({
         </Text>
         <ScrollView className="mt-4">
           <Text className="text-white">
-            • You must book at least <Text className="font-semibold">3 days in advance</Text>.
+            • For a new subscription, book before <Text className="font-semibold">9:30 PM IST</Text> to request a start tomorrow. At or after the cutoff, the earliest start is the day after tomorrow.
           </Text>
           <Text className="text-white mt-2">
             • Delivery shifts: <Text className="font-semibold">Morning</Text> or <Text className="font-semibold">Evening</Text>.

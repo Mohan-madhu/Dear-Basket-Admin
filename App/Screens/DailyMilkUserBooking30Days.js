@@ -5,6 +5,7 @@ import {
     Text,
     TouchableOpacity,
     Alert,
+    AppState,
 } from "react-native";
 import { Image } from "expo-image";
 import { Picker } from "@react-native-picker/picker";
@@ -15,6 +16,7 @@ import { useLoading } from "../../App_Utils/Contexts/LoadingContext";
 import "react-native-get-random-values";
 import { v4 as uuidv4 } from "uuid";
 import { useNavigation } from "@react-navigation/native";
+import { firstMilkDate } from "../../App_Utils/Utils/dailyMilkFirstDate";
 
 // ──────────────────────────────────────────────────────────
 // HELPERS
@@ -90,7 +92,7 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
     const [productsLoading, setProductsLoading] = useState(false);
 
     // UI States
-    const [timeSlot, setTimeSlot] = useState("Evening");
+    const [timeSlot, setTimeSlot] = useState(null);
     const [USER, setUSER] = useState(null);
 
     // Date States
@@ -99,20 +101,12 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
     const [year, setYear] = useState("");
     const [isConfirmButtonVisible, setisConfirmButtonVisible] = useState(true);
     const navigation = useNavigation();
-    // ──────────────────────────────────────────────────────────
-    // Enforce the three-day lead time shown by the booking rules.
-    // ──────────────────────────────────────────────────────────
-    const TODAY = new Date();
-    // Safe date is Today + 3 days.
-    const SAFE_DATE = new Date();
-    if (!isrenewal) {
-        SAFE_DATE.setDate(TODAY.getDate() + 3);
-    }
-    const MIN_DAY = SAFE_DATE.getDate();
-    const MIN_MONTH = SAFE_DATE.getMonth() + 1; // 1-12
-    const MIN_YEAR = SAFE_DATE.getFullYear();
-
-    const CURRENT_YEAR_STR = String(TODAY.getFullYear());
+    const [minimum, setMinimum] = useState(() => firstMilkDate());
+    const today = new Date();
+    const [MIN_YEAR, MIN_MONTH, MIN_DAY] = isrenewal
+        ? [today.getFullYear(), today.getMonth() + 1, today.getDate()]
+        : minimum.split("-").map(Number);
+    const CURRENT_YEAR_STR = String(MIN_YEAR);
 
     const MONTHS = [
         { label: "Month", value: "" },
@@ -145,6 +139,8 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
             const data = await Storage.getData("DATA");
             if (isMountedRef.current && data?.transid) {
                 setUSER(data.transid);
+                const slot = String(data.milkdeliverytype || "").trim().toLowerCase();
+                setTimeSlot(slot === "evening" || isrenewal ? "Evening" : "Morning");
             }
         } catch (error) {
             console.error("getRole error:", error);
@@ -156,11 +152,29 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
     }, []);
 
     useEffect(() => {
-        // Set default date to earliest allowed date
+        if (isrenewal) return;
+        const refresh = () => setMinimum(firstMilkDate());
+        const timer = setInterval(refresh, 30000);
+        const subscription = AppState.addEventListener("change", state => {
+            if (state === "active") refresh();
+        });
+        return () => {
+            clearInterval(timer);
+            subscription.remove();
+        };
+    }, [isrenewal]);
+
+    useEffect(() => {
+        // Preserve later choices and require confirmation if the cutoff passes.
+        if (year && month && day) {
+            const selected = `${year}-${String(month).padStart(2, "0")}-${day}`;
+            if (selected >= minimum) return;
+            Alert.alert("Start date updated", `The earliest available start date is now ${minimum}. Please review it before booking.`);
+        }
         setYear(String(MIN_YEAR));
         setMonth(MIN_MONTH);
         setDay(String(MIN_DAY).padStart(2, "0"));
-    }, []);
+    }, [minimum]);
 
     useEffect(() => {
         getDailyMilkProducts();
@@ -327,6 +341,12 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
 
             const USERID = await Storage.getData("USERID");
             const dateString = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            const earliest = firstMilkDate();
+            if (!isrenewal && dateString < earliest) {
+                setMinimum(earliest);
+                if (minimum === earliest) Alert.alert("Select a later date", `Choose ${earliest} or later.`);
+                return;
+            }
             const startdate = new Date(Number(year), Number(month) - 1, Number(day));
             // A 30-day booking is exactly 30 calendar days inclusive.
             const enddate = new Date(startdate);
@@ -357,7 +377,7 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
             };
             await API.POST("DailyMilkBooking", bookingdata);
 
-            Alert.alert("Success", `Booking confirmed for ${dateString}!`);
+            Alert.alert("Success", isrenewal ? `Booking confirmed for ${dateString}!` : `Booking requested for ${dateString}. Awaiting approval.`);
             setisConfirmButtonVisible(false);
             if (typeof onBookingCompleted === "function") {
                 await onBookingCompleted({ bookingdata, dateString });
@@ -367,7 +387,7 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
             }
         } catch (err) {
             console.error("Submission error:", err);
-            Alert.alert("Failed", "Could not complete booking.");
+            Alert.alert("Failed", err.message?.startsWith("Earliest Daily Milk start date") ? err.message : "Could not complete booking.");
             setisConfirmButtonVisible(true);
         } finally {
             isSubmittingRef.current = false;
@@ -478,23 +498,14 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
                 </View>
             )}
 
-            {/* ──────────────── SLOT SELECTION ──────────────── */}
-            {/* <View className="flex-row justify-center my-4">
-                {["Morning", "Evening"].map((slot) => (
-               
-                    <TouchableOpacity
-                        key={slot}
-                        onPress={() => setTimeSlot(slot)}
-                        className={`px-10 py-3 rounded-full border-2 mx-2 shadow-sm ${timeSlot === slot ? "bg-blue-500 border-blue-500" : "bg-white border-blue-500"}`}
-                    >
-                        <Text className={`font-black uppercase text-xs ${timeSlot === slot ? "text-white" : "text-blue-500"}`}>{slot}</Text>
-                    </TouchableOpacity>
-                ))}
-            </View> */}
-
-            {/* ──────────────── DATE SELECTION (T+2 RESTRICTED) ──────────────── */}
+            {/* Start date for the assigned delivery shift */}
             <View className="p-5 rounded-3xl bg-gray-900 shadow-xl mb-6">
-                <Text className="text-white text-base font-bold mb-4 tracking-tight">Booking Start Date (Earliest: {MIN_DAY}/{MIN_MONTH})</Text>
+                <Text className="text-white text-base font-bold mb-2 tracking-tight">Booking Start Date (Earliest: {MIN_DAY}/{MIN_MONTH}/{MIN_YEAR})</Text>
+                {!isrenewal && (
+                    <Text className="text-gray-300 mb-4">
+                        Book before 9:30 PM IST to request delivery from tomorrow. At or after 9:30 PM, the earliest start is the day after tomorrow. Delivery requires approval.
+                    </Text>
+                )}
 
                 <View className="bg-gray-800 rounded-xl mb-3 border border-gray-700">
                     <Picker

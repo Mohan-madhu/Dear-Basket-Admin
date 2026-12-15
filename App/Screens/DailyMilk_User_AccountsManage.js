@@ -1,3 +1,4 @@
+import { loadAdminMilkAccounts, paymentDetails } from "../../App_Utils/Utils/adminMilkAccounts";
 import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, TouchableOpacity, Alert, ScrollView, RefreshControl, Linking, Platform } from "react-native";
 import { useLoading } from "../../App_Utils/Contexts/LoadingContext";
@@ -119,40 +120,13 @@ const ProductFilterBar = ({ products, selectedFilter, onChange }) => {
   );
 };
 
-const getActualBalanceDue = (order) => {
-  const price = Number(order?.price || 0);
-  const receivedValue = order?.received_fullamount !== undefined
-    ? Number(order.received_fullamount)
-    : (Number(order?.received_quantity || 0) * price);
-  const paidAmount = Number(order?.paidamount || 0);
-  const actualBalance = receivedValue - paidAmount;
-  return actualBalance > 0 ? actualBalance : 0;
-};
-
-const isDailyMilkPaymentPaid = (order) => {
-  const receivedValue = order?.received_fullamount !== undefined
-    ? Number(order.received_fullamount)
-    : (Number(order?.received_quantity || 0) * Number(order?.price || 0));
-  const paidAmount = Number(order?.paidamount || 0);
-  const status = String(order?.payment_status ?? "").trim().toLowerCase();
-
-  return receivedValue > 0 && (
-    status === "1" ||
-    status === "paid" ||
-    paidAmount >= receivedValue - 0.009
-  );
-};
-
 // OrderList Component for Daily Milk Accounts
 const OrderList = ({ orders, paymentStatusFilter ,navigation }) => {
   // Filter orders based on payment status
-  const filteredOrders = orders.filter(order => {
-    const actualBalance = getActualBalanceDue(order);
-    if (paymentStatusFilter === 'all') return true;
-    if (paymentStatusFilter === 'paid') return isDailyMilkPaymentPaid(order);
-    if (paymentStatusFilter === 'pending') return !isDailyMilkPaymentPaid(order) && actualBalance > 0;
-    return true;
-  });
+  const filteredOrders = useMemo(
+    () => orders.filter(order => order.bucket === paymentStatusFilter),
+    [orders, paymentStatusFilter]
+  );
 
   const handleCall = (phoneNumber) => {
     if (!phoneNumber) {
@@ -204,6 +178,7 @@ const OrderList = ({ orders, paymentStatusFilter ,navigation }) => {
   };
 
   const getPaymentStatusText = (status) => {
+    if (typeof status === "string") return status;
     if (status === 1) return "Paid";
     if (status === 0) return "Pending";
     return "Unknown";
@@ -258,7 +233,7 @@ const OrderList = ({ orders, paymentStatusFilter ,navigation }) => {
       ) : (
         <View className="space-y-5 pb-6">
           {filteredOrders.map((order, index) => {
-            const paymentPaid = isDailyMilkPaymentPaid(order);
+            const paymentPaid = order.bucket === "paid";
 
             return (
             <Animated.View
@@ -283,9 +258,9 @@ const OrderList = ({ orders, paymentStatusFilter ,navigation }) => {
                 </View>
                 <View className="flex-row space-x-2">
                   <Text
-                    className={`text-xs px-2.5 py-1 rounded-full font-medium ${getPaymentStatusColor(paymentPaid ? 1 : 0)} border`}
+                    className={`text-xs px-2.5 py-1 rounded-full font-medium ${getPaymentStatusColor(order.payment_status)} border`}
                   >
-                    {getPaymentStatusText(paymentPaid ? 1 : 0)}
+                    {getPaymentStatusText(order.payment_status)}
                   </Text>
                 </View>
               </View>
@@ -391,10 +366,7 @@ const OrderList = ({ orders, paymentStatusFilter ,navigation }) => {
 
                   <TouchableOpacity
                     className="flex-1 flex-row items-center justify-center bg-green-500 px-3 py-2 rounded-lg mx-2"
-                    onPress={() => {
-                      // Add your payment navigation logic here
-                      // navigation.navigate('PaymentScreen', { orderData: order });
-                    }}
+                    onPress={() => Alert.alert("Payment details", paymentDetails(order))}
                   >
                     <Icon name="payment" size={16} color="#fff" />
                     <Text className="text-white font-medium ml-2 text-sm">
@@ -420,11 +392,15 @@ const OrderList = ({ orders, paymentStatusFilter ,navigation }) => {
                     ₹{order.totalamount || 0}
                   </Text>
                 </View>
+                <View className="flex-row justify-between items-center mb-2">
+                  <Text className="text-gray-600 font-medium">Paid</Text>
+                  <Text className="text-gray-800 font-bold">{order.balanceamount === null ? "—" : `₹${order.paidamount}`}</Text>
+                </View>
                 <View className="flex-row justify-between items-center">
                   <Text className="text-gray-600 font-medium">Balance Due:</Text>
-                  <Text className={`font-bold text-lg ${getActualBalanceDue(order) > 0 ? "text-red-600" : "text-green-600"
+                  <Text className={`font-bold text-lg ${order.balanceamount > 0 ? "text-red-600" : "text-green-600"
                     }`}>
-                    ₹{getActualBalanceDue(order)}
+                    {order.balanceamount === null ? "—" : `₹${order.balanceamount}`}
                   </Text>
                 </View>
               </View>
@@ -454,26 +430,6 @@ const OrderList = ({ orders, paymentStatusFilter ,navigation }) => {
 
 
 
-const PendingPaymentUsers = ({ DailyMilkAccounts, navigation }) => {
-  return (
-    <OrderList
-      orders={DailyMilkAccounts || []}
-      paymentStatusFilter="pending"
-      navigation={navigation}
-    />
-  );
-};
-
-const PaidPaymentUsers = ({ DailyMilkAccounts, navigation }) => {
-  return (
-    <OrderList
-      orders={DailyMilkAccounts || []}
-      paymentStatusFilter="paid"
-      navigation={navigation}
-    />
-  );
-};
-
 const DailyMilk_User_AccountsManage = ({ navigation }) => {
   const [DailyMilkAccounts, setDailyMilkAccounts] = useState([]);
   const [selectedProductFilter, setSelectedProductFilter] = useState("all");
@@ -481,19 +437,17 @@ const DailyMilk_User_AccountsManage = ({ navigation }) => {
   const { setLoading } = useLoading();
 
   const route = useRoute();
-   const { userid } = route.params;
+  const { userid } = route.params;
 
-console.log(userid, " UserID in DailyMilk_User_AccountsManage Screen");
+
   const fetchDailyMilkAccounts = async () => {
     try {
       setLoading(true, "Fetching DailyMilk Users Accounts...");
       setRefreshing(true);
-      const res = await API.GET("DailyMilkStatus/DailyMilkAccountsDashboard");
-
-      const filtered = res.Response.filter(item => item.userid === userid);
-      setDailyMilkAccounts(filtered || []);
-      setSelectedProductFilter("all");
+      const accounts = await loadAdminMilkAccounts(API);
+      setDailyMilkAccounts(accounts.filter(item => item.userid === userid));
     } catch (err) {
+      setDailyMilkAccounts([]);
       Alert.alert("Error", "Failed to fetch DailyMilk users. Please try again.");
       console.error(err);
     } finally {
@@ -504,7 +458,8 @@ console.log(userid, " UserID in DailyMilk_User_AccountsManage Screen");
 
   useEffect(() => {
     fetchDailyMilkAccounts();
-  }, []);
+    return navigation.addListener("focus", fetchDailyMilkAccounts);
+  }, [navigation, userid]);
 
   const productFilters = useMemo(
     () => buildProductFilters(DailyMilkAccounts),
@@ -523,9 +478,10 @@ console.log(userid, " UserID in DailyMilk_User_AccountsManage Screen");
   }, [DailyMilkAccounts, selectedProductFilter]);
 
   // Calculate counts for summary
-  const pendingCount = productFilteredAccounts.filter(order => !isDailyMilkPaymentPaid(order) && getActualBalanceDue(order) > 0).length;
-  const paidCount = productFilteredAccounts.filter(order => isDailyMilkPaymentPaid(order)).length;
+  const pendingCount = productFilteredAccounts.filter(order => order.bucket === "pending").length;
+  const paidCount = productFilteredAccounts.filter(order => order.bucket === "paid").length;
   const totalCount = productFilteredAccounts.length;
+  const otherCount = totalCount - paidCount - pendingCount;
 
   return (
     <View className="flex-1 bg-white">
@@ -551,6 +507,10 @@ console.log(userid, " UserID in DailyMilk_User_AccountsManage Screen");
         <View className="items-center">
           <Text className="text-green-600 text-sm">Completed</Text>
           <Text className="text-lg font-bold text-green-600">{paidCount}</Text>
+        </View>
+        <View className="items-center">
+          <Text className="text-gray-600 text-sm">Other</Text>
+          <Text className="text-lg font-bold text-gray-800">{otherCount}</Text>
         </View>
       </View>
 
@@ -586,44 +546,25 @@ console.log(userid, " UserID in DailyMilk_User_AccountsManage Screen");
           // tabBarGap: 8,
         }}
       >
-        <Tab.Screen
-          name="Pending"
-          children={() => <PendingPaymentUsers DailyMilkAccounts={productFilteredAccounts} navigation={navigation} />}
-          options={{
-            tabBarIcon: ({ color }) => (
-              <Icon name="pending-actions" size={22} color={color} />
-            ),
-            tabBarLabel: ({ color }) => (
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <Text style={{ color, fontWeight: "600" }}>Pending</Text>
-                {pendingCount > 0 && (
-                  <View style={{ marginLeft: 6, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, backgroundColor: "#ef4444" }}>
-                    <Text style={{ color: "white", fontSize: 12, fontWeight: "700" }}>{pendingCount}</Text>
-                  </View>
-                )}
-              </View>
-            ),
-          }}
-        />
-        <Tab.Screen
-          name="Completed"
-          children={() => <PaidPaymentUsers DailyMilkAccounts={productFilteredAccounts} navigation={navigation} />}
-          options={{
-            tabBarIcon: ({ color }) => (
-              <Icon name="check-circle" size={22} color={color} />
-            ),
-            tabBarLabel: ({ color }) => (
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <Text style={{ color, fontWeight: "600" }}>Completed</Text>
-                {paidCount > 0 && (
-                  <View style={{ marginLeft: 6, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, backgroundColor: "#10b981" }}>
-                    <Text style={{ color: "white", fontSize: 12, fontWeight: "700" }}>{paidCount}</Text>
-                  </View>
-                )}
-              </View>
-            ),
-          }}
-        />
+        {[
+          ["Pending", "pending", "pending-actions"],
+          ["Completed", "paid", "check-circle"],
+          ["Other", "other", "info-outline"],
+        ].map(([label, bucket, icon]) => (
+          <Tab.Screen
+            key={bucket}
+            name={label}
+            options={{ tabBarIcon: ({ color }) => <Icon name={icon} size={22} color={color} /> }}
+          >
+            {() => (
+              <OrderList
+                orders={productFilteredAccounts}
+                paymentStatusFilter={bucket}
+                navigation={navigation}
+              />
+            )}
+          </Tab.Screen>
+        ))}
       </Tab.Navigator>
     </View>
   );

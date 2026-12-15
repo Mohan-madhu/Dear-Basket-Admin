@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
     View,
     Text,
@@ -17,10 +17,14 @@ import { useLoading } from '../../App_Utils/Contexts/LoadingContext';
 import { matchesCustomerPhone } from '../../App_Utils/Utils/orderSearch';
 import { payWithRazorpay } from '../../App_Utils/Services/RazorpayService';
 
+import { loadActiveMilkBookings, getPaymentStatus, collectionTotals, money } from '../../App_Utils/Utils/activeMilkPayments';
+
 const DailyMilkActiveBookings = () => {
     const { setLoading } = useLoading();
     const [bookings, setBookings] = useState([]);
     const [refreshing, setRefreshing] = useState(false);
+    const loadingBookings = useRef(false);
+    const [loadFailed, setLoadFailed] = useState(false);
 
     const [selectedFilter, setSelectedFilter] = useState('all');
     const [searchQuery, setSearchQuery] = useState('');
@@ -36,32 +40,13 @@ const DailyMilkActiveBookings = () => {
         { key: 'pending', label: 'Pending Payment' },
     ];
 
-    const toAmount = (value) => {
-        const amount = Number(value);
-        return Number.isFinite(amount) ? amount : 0;
-    };
-
-    const getDeliveredValue = (booking) => {
-        if (booking?.received_fullamount !== undefined && booking?.received_fullamount !== null && booking?.received_fullamount !== "") {
-            return toAmount(booking.received_fullamount);
-        }
-        return toAmount(booking?.received_baseamount) + toAmount(booking?.received_extraamount);
-    };
-
-    const getPaymentSummary = (booking) => {
-        const payable = getDeliveredValue(booking);
-        const paid = toAmount(booking?.paidamount);
-        const pending = Math.max(payable - paid, 0);
-        return { payable, paid, pending };
-    };
-
     const handleAddPayment = async () => {
         const bookingId = selectedBooking?.transid;
         if (!bookingId || !selectedBooking?.userid) {
             Alert.alert("Payment unavailable", "This booking is missing its customer or booking ID.");
             return;
         }
-        if (getPaymentSummary(selectedBooking).pending < 0.01) {
+        if (!selectedBooking.payment.hasDue) {
             Alert.alert("No balance due", "There is no delivered-milk balance to pay for this booking.");
             return;
         }
@@ -97,11 +82,11 @@ const DailyMilkActiveBookings = () => {
 
     // Fetch active bookings from API
     const getActiveBookingsFromDB = async () => {
+        if (loadingBookings.current) return;
+        loadingBookings.current = true;
         setLoading(true, "Fetching Active Bookings");
         try {
-            const res = await API.GET("DailyMilkBooking");
-            const bookingsData = Array.isArray(res?.Response) ? res.Response : [];
-            console.log("Active Bookings API Response:", bookingsData);
+            const bookingsData = await loadActiveMilkBookings(API);
 
             // Sort by booking start date (newest first)
             const sortedBookings = bookingsData.sort((a, b) =>
@@ -109,10 +94,13 @@ const DailyMilkActiveBookings = () => {
             );
 
             setBookings(sortedBookings);
+            setLoadFailed(false);
         } catch (err) {
+            setBookings([]);
+            setLoadFailed(true);
             console.error("Error fetching active bookings:", err);
-            Alert.alert("Error", "Failed to fetch active bookings. Please try again.");
         } finally {
+            loadingBookings.current = false;
             setLoading(false);
             setRefreshing(false);
         }
@@ -243,51 +231,6 @@ const DailyMilkActiveBookings = () => {
     };
 
     // Calculate payable amount from delivered milk value, not booked total
-    const getPaymentStatus = (booking) => {
-        const { payable, paid, pending } = getPaymentSummary(booking);
-
-        // QA CHG-016: customers pay for milk that has been delivered. With nothing
-        // delivered yet there is nothing to pay, so don't show "Not Paid ₹0/₹0" and
-        // don't list the booking under "Pending Payment".
-        if (payable <= 0 && paid <= 0) {
-            return {
-                text: 'Nothing due yet',
-                color: '#6B7280',
-                bgColor: '#F3F4F6',
-                amount: '₹0',
-                isPaid: true
-            };
-        }
-
-        if (payable > 0 && paid >= payable - 0.009) {
-            return {
-                text: 'Paid',
-                color: '#10B981',
-                bgColor: '#D1FAE5',
-                amount: `₹${paid}/₹${payable}`,
-                isPaid: true
-            };
-        }
-
-        if (paid === 0) {
-            return {
-                text: 'Not Paid',
-                color: '#EF4444',
-                bgColor: '#FEE2E2',
-                amount: `₹0/₹${payable}`,
-                isPaid: false
-            };
-        }
-
-        return {
-            text: 'Partial Paid',
-            color: '#F59E0B',
-            bgColor: '#FEF3C7',
-            amount: `₹${paid}/₹${payable}`,
-            isPaid: false
-        };
-    };
-
     // Format date
     const formatDate = (dateString) => {
         if (!dateString) return 'Not specified';
@@ -339,7 +282,7 @@ const DailyMilkActiveBookings = () => {
                     // QA CHG-016: include the last day ('ending'), which was left out.
                     return ['active', 'ending-soon', 'ending'].includes(subscriptionStatus.status);
                 case 'pending':
-                    return !paymentStatus.isPaid;
+                    return paymentStatus.hasDue;
                 default:
                     return true;
             }
@@ -622,16 +565,16 @@ const DailyMilkActiveBookings = () => {
                                     </View>
                                     <View className="flex-row justify-between mb-2">
                                         <Text className="text-sm font-medium text-gray-800">Delivered Value</Text>
-                                        <Text className="text-sm text-gray-800">₹{getPaymentSummary(selectedBooking).payable.toFixed(2)}</Text>
+                                        <Text className="text-sm text-gray-800">{money(paymentStatus.payable)}</Text>
                                     </View>
                                     <View className="flex-row justify-between mb-2">
                                         <Text className="text-sm font-medium text-gray-800">Paid Amount</Text>
-                                        <Text className="text-sm text-gray-800">₹{selectedBooking.paidamount || 0}</Text>
+                                        <Text className="text-sm text-gray-800">{money(paymentStatus.paid)}</Text>
                                     </View>
                                     <View className="flex-row justify-between mb-2">
                                         <Text className="text-sm font-medium text-gray-800">Balance</Text>
                                         <Text className="text-sm font-bold text-emerald-600">
-                                            ₹{getPaymentSummary(selectedBooking).pending.toFixed(2)}
+                                            {money(paymentStatus.pending)}
                                         </Text>
                                     </View>
                                     <View className="mt-2">
@@ -640,7 +583,7 @@ const DailyMilkActiveBookings = () => {
                                             <View className="flex-row items-center justify-between">
                                                 <View className="flex-row items-center">
                                                     <Icon
-                                                        name={paymentStatus.isPaid ? 'check-circle' : 'alert-circle'}
+                                                        name={paymentStatus.isPaid ? 'check-circle' : paymentStatus.hasDue ? 'alert-circle' : 'information'}
                                                         size={16}
                                                         color={paymentStatus.color}
                                                     />
@@ -730,7 +673,7 @@ const DailyMilkActiveBookings = () => {
 
                         {/* Action Buttons */}
                         <View className="flex-row gap-3">
-                            {getPaymentSummary(selectedBooking).pending > 0.009 ? (
+                            {paymentStatus.hasDue ? (
                                 <TouchableOpacity
                                     onPress={handleAddPayment}
                                     disabled={processingPayment}
@@ -744,7 +687,7 @@ const DailyMilkActiveBookings = () => {
                             ) : null}
                             <TouchableOpacity
                                 onPress={() => setModalVisible(false)}
-                                className={`${getPaymentSummary(selectedBooking).pending > 0.009 ? "flex-1" : "w-full"} bg-gray-500 py-3 rounded-lg flex-row items-center justify-center`}
+                                className={`${paymentStatus.hasDue ? "flex-1" : "w-full"} bg-gray-500 py-3 rounded-lg flex-row items-center justify-center`}
                             >
                                 <Text className="text-white font-semibold">Close</Text>
                             </TouchableOpacity>
@@ -757,29 +700,34 @@ const DailyMilkActiveBookings = () => {
 
     // Calculate total statistics
     const calculateStats = useMemo(() => {
-        const totalBookings = bookings.length;
-        const activeBookings = bookings.filter(b => {
+        const totalBookings = filteredBookings.length;
+        const activeBookings = filteredBookings.filter(b => {
             const status = getSubscriptionStatus(b);
             return ['active', 'ending-soon', 'ending'].includes(status.status);
         }).length;
 
-        const totalRevenue = bookings.reduce((sum, b) => sum + getPaymentSummary(b).payable, 0);
-        const totalPaid = bookings.reduce((sum, b) => sum + getPaymentSummary(b).paid, 0);
-        const pendingPayment = bookings.reduce((sum, b) => sum + getPaymentSummary(b).pending, 0);
-
-        const morningDeliveries = bookings.filter(b => b.deliverytype?.toLowerCase() === 'morning').length;
-        const eveningDeliveries = bookings.filter(b => b.deliverytype?.toLowerCase() === 'evening').length;
+        const morningDeliveries = filteredBookings.filter(b => b.deliverytype?.toLowerCase() === 'morning').length;
+        const eveningDeliveries = filteredBookings.filter(b => b.deliverytype?.toLowerCase() === 'evening').length;
 
         return {
             totalBookings,
             activeBookings,
-            totalRevenue,
-            totalPaid,
-            pendingPayment,
+            ...collectionTotals(filteredBookings),
             morningDeliveries,
             eveningDeliveries
         };
-    }, [bookings]);
+    }, [filteredBookings]);
+
+    if (loadFailed) return (
+        <SafeAreaView className="flex-1 bg-white justify-center items-center px-6">
+            <Text className="text-lg font-bold text-gray-800">Bookings unavailable</Text>
+            <Text className="text-gray-600 text-center my-3">Couldn’t refresh bookings and balances. Check your connection and try again.</Text>
+            <TouchableOpacity accessibilityRole="button" onPress={getActiveBookingsFromDB}
+                className="rounded-xl bg-blue-600 px-6 py-3">
+                <Text className="text-white font-bold">Try again</Text>
+            </TouchableOpacity>
+        </SafeAreaView>
+    );
 
     return (
         <SafeAreaView className="flex-1 bg-slate-50">
@@ -789,7 +737,8 @@ const DailyMilkActiveBookings = () => {
                     Active Milk Bookings
                 </Text>
                 <Text className="text-xs text-gray-500">
-                    {filteredBookings.length} bookings • ₹{calculateStats.totalRevenue.toLocaleString()} total revenue
+                    {filteredBookings.length} bookings • {money(calculateStats.totalRevenue)} delivered
+                    {calculateStats.excluded > 0 && ` • ${calculateStats.excluded} excluded from totals (review)`}
                 </Text>
             </View>
 
@@ -812,10 +761,10 @@ const DailyMilkActiveBookings = () => {
                                 <View className="w-2 h-2 rounded-full bg-emerald-500 mr-1.5" />
                                 <Text className="text-xs font-semibold text-gray-600">Revenue</Text>
                             </View>
-                            <Text className="text-base font-bold text-emerald-700 mt-1">
-                                ₹{(calculateStats.totalRevenue / 1000).toFixed(1)}k
+                            <Text numberOfLines={1} adjustsFontSizeToFit className="text-base font-bold text-emerald-700 mt-1">
+                                {money(calculateStats.totalRevenue)}
                             </Text>
-                            <Text className="text-[10px] text-gray-500">{(calculateStats.pendingPayment / 1000).toFixed(1)}k pending</Text>
+                            <Text className="text-[10px] text-gray-500">{money(calculateStats.pendingPayment)} pending</Text>
                         </View>
                     </View>
 
@@ -844,7 +793,7 @@ const DailyMilkActiveBookings = () => {
                                 <Text className="text-xs font-semibold text-gray-600">Collection</Text>
                             </View>
                             <Text className="text-base font-bold text-purple-700 mt-1">
-                                {((calculateStats.totalPaid / calculateStats.totalRevenue) * 100 || 0).toFixed(0)}%
+                                {calculateStats.collection}
                             </Text>
                             <Text className="text-[10px] text-gray-500">paid</Text>
                         </View>

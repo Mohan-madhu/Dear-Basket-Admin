@@ -39,6 +39,7 @@ const CACHE_BYPASS_PATTERNS = [
   /DailyMilkProducts/i,
   /DailyMilkStatus\/Dashboard/i,
   /DailyMilkStatus\/DailyMilkAccountsDashboard/i,
+  /^DailyMilkBooking$/i,
   /DailyMilkRegistration\/CheckUserForRegistration/i,
   /DailyMilkRegistration\/cancellation-/i,
   /DailyMilkBooking\/UserBookings/i,
@@ -187,12 +188,18 @@ export const clearApiGetCache = async () => {
 };
 
 const fetchWithTimeout = async (url, options, timeout = 60000) => {
+  const controller = options.method === "GET" ? new AbortController() : null;
+  let timer;
   const timeoutPromise = new Promise((_, reject) =>
-    setTimeout(() => reject(new Error("Request timed out")), timeout)
+    timer = setTimeout(() => {
+      reject(new Error("Request timed out"));
+      controller?.abort();
+    }, timeout)
   );
 
   try {
-    const response = await Promise.race([fetch(url, options), timeoutPromise]);
+    const request = controller ? { ...options, signal: controller.signal } : options;
+    const response = await Promise.race([fetch(url, request), timeoutPromise]);
     if (response.status === 401 && options.headers?.Authorization) {
       const token = await readAccessToken();
       // A late response from a previous login must not clear a newer session.
@@ -205,7 +212,7 @@ const fetchWithTimeout = async (url, options, timeout = 60000) => {
         throw new Error("Your session expired. Please sign in again.");
       }
     }
-    const raw = await response.text();
+    const raw = controller ? await Promise.race([response.text(), timeoutPromise]) : await response.text();
     const contentType = response.headers?.get?.("content-type") || "";
     const isJsonLike =
       contentType.toLowerCase().includes("application/json") ||
@@ -250,6 +257,8 @@ const fetchWithTimeout = async (url, options, timeout = 60000) => {
       message: error?.message || "Unknown error",
     });
     throw new Error(getUserFacingErrorMessage(error));
+  } finally {
+    clearTimeout(timer);
   }
 };
 
@@ -265,7 +274,21 @@ const apiRequest = async (endpoint, method = "GET", body = null) => {
     // Never log request options: POST bodies can contain passwords, tokens,
     // addresses, or payment data.
     if (__DEV__) console.log("Endpoint : ", `${BASE_URL}/${endpoint}`, method);
-    return await fetchWithTimeout(`${BASE_URL}/${endpoint}`, options, 15000);
+    const url = `${BASE_URL}/${endpoint}`;
+    const milkReport = method === "GET" && [
+      "DailyMilkBooking", "DailyMilkStatus/DailyMilkAccountsDashboard",
+    ].includes(normalizeEndpoint(endpoint));
+    if (!milkReport) return await fetchWithTimeout(url, options, 15000);
+    // Retry only the failed read, never a checkout or payment request.
+    try {
+      return await fetchWithTimeout(url, options, 30000);
+    } catch (error) {
+      if (!/^(Request timed out|Network request failed|Failed to fetch)$/i.test(error.message)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 750));
+      const headers = await buildHeaders();
+      if (headers.Authorization !== options.headers.Authorization) throw error;
+      return await fetchWithTimeout(url, options, 30000);
+    }
 
   } catch (error) {
     console.log("API request details:", {

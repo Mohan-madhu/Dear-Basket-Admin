@@ -115,9 +115,7 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Configured by release-signing.gradle
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds
@@ -185,3 +183,5 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+apply from: rootProject.file("../plugins/release-signing.gradle")

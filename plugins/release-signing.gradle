@@ -1,0 +1,30 @@
+// Never use the Android debug certificate for a release variant.
+def overridePath = System.getenv("DEARBASKET_ADMIN_SIGNING_PROPERTIES")
+def credentials = overridePath ? file(overridePath) :
+    new File(gradle.gradleUserHomeDir, "dearbasket-signing/admin.properties")
+def signing = new Properties()
+if (credentials.isFile()) {
+    credentials.withInputStream { signing.load(it) }
+}
+def ready = ["storeFile", "storePassword", "keyAlias", "keyPassword"].every {
+    signing.getProperty(it)?.trim()
+}
+if (ready) {
+    def store = new File(signing.getProperty("storeFile"))
+    if (!store.isAbsolute()) store = new File(credentials.parentFile, store.path)
+    if (store.name.equalsIgnoreCase("debug.keystore") ||
+        signing.getProperty("keyAlias").equalsIgnoreCase("androiddebugkey")) {
+        throw new GradleException("Debug signing is prohibited for release builds")
+    }
+    def upload = android.signingConfigs.create("dearBasketUpload")
+    upload.storeFile = store
+    upload.storePassword = signing.getProperty("storePassword")
+    upload.keyAlias = signing.getProperty("keyAlias")
+    upload.keyPassword = signing.getProperty("keyPassword")
+    android.buildTypes.release.signingConfig = upload
+} else {
+    android.buildTypes.release.signingConfig = null
+    tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+        doFirst { throw new GradleException("Missing DEARBASKET_ADMIN_SIGNING_PROPERTIES or admin.properties in Gradle user home/dearbasket-signing") }
+    }
+}

@@ -560,8 +560,8 @@ const DailyMilkActiveBookings = () => {
                                 <Text className="text-sm font-semibold text-gray-700 mb-2">Payment Details</Text>
                                 <View className="bg-gray-50 p-3 rounded-lg">
                                     <View className="flex-row justify-between mb-2">
-                                        <Text className="text-sm font-medium text-gray-800">Booked Amount</Text>
-                                        <Text className="text-sm font-bold text-gray-800">₹{selectedBooking.totalamount || 0}</Text>
+                                        <Text className="text-sm font-medium text-gray-800">Scheduled total</Text>
+                                        <Text className="text-sm font-bold text-gray-800">{money(selectedBooking.scheduledAmount)}</Text>
                                     </View>
                                     <View className="flex-row justify-between mb-2">
                                         <Text className="text-sm font-medium text-gray-800">Delivered Value</Text>

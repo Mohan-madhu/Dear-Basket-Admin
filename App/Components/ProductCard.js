@@ -1,3 +1,4 @@
+import { discountPercent, variantDiscount } from "../../App_Utils/Utils/productPricing";
 import { useNavigation } from "@react-navigation/native";
 import React, { useEffect, useMemo, useState } from "react";
 import { getImageUrl } from "../../config";
@@ -129,13 +130,13 @@ const ProductCard = ({ product, setrefresh }) => {
   const calcMrp = (price, discount) => {
     const numericPrice = Number(price || 0);
     const numericDiscount = Number(discount || 0);
-    if (!numericDiscount || numericDiscount <= 0) return numericPrice;
+    if (!numericDiscount || numericDiscount <= 0 || numericDiscount >= 100) return numericPrice;
     return Math.round((numericPrice * 100) / (100 - numericDiscount));
   };
 
   const getCurrentMrp = () => {
-    if (!selectedVariant) return calcMrp(product?.price, product?.discount);
-    return calcMrp(selectedVariant?.sellingprice, selectedVariant?.discountpercentage);
+    if (!selectedVariant) return Number(product?.baseprice ?? calcMrp(product?.price, product?.discount));
+    return Number(selectedVariant.baseprice ?? selectedVariant.sellingprice);
   };
 
   const getCurrentPrice = () => {
@@ -144,8 +145,9 @@ const ProductCard = ({ product, setrefresh }) => {
   };
 
   const getCurrentDiscount = () => {
-    if (!selectedVariant) return Number(product?.discount || 0);
-    return Number(selectedVariant?.discountpercentage || 0);
+    if (!selectedVariant) return product?.baseprice == null
+      ? Number(product?.discount || 0) : discountPercent(product.baseprice, product.price);
+    return variantDiscount(selectedVariant);
   };
 
   const getCurrentStock = () => {
@@ -186,7 +188,7 @@ const ProductCard = ({ product, setrefresh }) => {
         variantname: selectedVariant.variantname,
         price: selectedVariant.sellingprice,
         baseprice: selectedVariant.baseprice,
-        discount: selectedVariant.discountpercentage,
+        discount: variantDiscount(selectedVariant),
         quantity: selectedVariant.stockquantity,
         imageurl: selectedVariant.images?.[0] || product.imageurl,
         orderquantity: 1,
@@ -270,7 +272,7 @@ const ProductCard = ({ product, setrefresh }) => {
     //   variantname: selectedVariant.variantname,
     //   price: selectedVariant.sellingprice,
     //   baseprice: selectedVariant.baseprice,
-    //   discount: selectedVariant.discountpercentage,
+    //   discount: variantDiscount(selectedVariant),
     //   quantity: selectedVariant.stockquantity,
     //   imageurl: selectedVariant.images?.[0] || product.imageurl,
     //   orderquantity: 1
@@ -284,7 +286,7 @@ const ProductCard = ({ product, setrefresh }) => {
       variantname: selectedVariant.variantname,
       price: selectedVariant.sellingprice,
       baseprice: selectedVariant.baseprice,
-      discount: selectedVariant.discountpercentage,
+      discount: variantDiscount(selectedVariant),
       quantity: selectedVariant.stockquantity,
       imageurl: selectedVariant.images?.[0] || product.imageurl,
       orderquantity: 1,
@@ -459,8 +461,7 @@ const ProductCard = ({ product, setrefresh }) => {
 
         {/* Discount Badge */}
         {getCurrentDiscount() > 0 && (
-          // <View className="absolute top-2 right-2 bg-green-600 px-2 py-1 rounded-lg shadow-sm flex-row items-center">
-          <View className="absolute top-2 right-2 bg-green-600 px-2 py-1 rounded-lg shadow-sm flex-row items-center">
+          <View className="absolute bottom-2 left-2 bg-green-600 px-2 py-1 rounded-lg shadow-sm flex-row items-center">
             <Ionicons name="flash" size={12} color="white" />
             <Text className="text-xs font-semibold text-white ml-1">
               {getCurrentDiscount()}% OFF

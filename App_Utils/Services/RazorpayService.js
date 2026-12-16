@@ -38,7 +38,7 @@ const getRazorpayCheckout = () => {
  * orderType: "GROCERY" | "DK"
  * orderId:   internal order id (productorderid or Dear Kitchen orderid)
  */
-export async function payWithRazorpay({ orderType, orderId, userData, description }) {
+export async function payWithRazorpay({ orderType, orderId, userData, description, expectedAmount }) {
   let createdOrder;
   const isDailyMilkBalance = orderType === "DAILYMILK_BALANCE";
   const createOrderPath = isDailyMilkBalance
@@ -64,6 +64,10 @@ export async function payWithRazorpay({ orderType, orderId, userData, descriptio
       ? "already-paid"
       : "create";
     throw new PaymentError(message, stage, error);
+  }
+
+  if (expectedAmount != null && Number(createdOrder?.amount) !== Math.round(expectedAmount * 100)) {
+    throw new PaymentError("The total changed. Review your cart before paying.", "create");
   }
 
   if (!createdOrder?.razorpayOrderId || !createdOrder?.keyId) {

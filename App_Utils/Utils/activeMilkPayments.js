@@ -1,4 +1,5 @@
 const { accountState } = require('./adminMilkAccounts');
+const { scheduledAmount } = require('./dailyMilkBalance');
 
 const key = (booking, user) => booking && user ? JSON.stringify([booking, user]) : null;
 const money = value => value == null ? '—' : '₹' + value.toLocaleString('en-IN');
@@ -28,11 +29,12 @@ async function loadActiveMilkBookings(api) {
         const row = counts.get(id) === 1 && deliveries.get(id);
         const account = accountState({ ...row, paidamount: booking.paidamount });
         const known = account.balanceamount !== null;
-        const delivered = known ? Number(row.received_fullamount ?? row.received_quantity * row.price) : null;
         return {
             ...booking,
+            scheduledAmount: scheduledAmount({ ...booking,
+                fullamount: row?.fullamount === undefined ? booking.fullamount : row.fullamount }),
             payment: {
-                payable: known ? Math.round(delivered * 100) / 100 : null,
+                payable: known ? account.deliveredAmount : null,
                 paid: known ? Number(booking.paidamount) : null,
                 pending: account.balanceamount,
                 hasDue: account.bucket === 'pending',

@@ -1,18 +1,25 @@
-const { getPaymentState } = require("./dailyMilkBalance");
+const { getPaymentState, combinedLitres, scheduledAmount } = require("./dailyMilkBalance");
 
 const valid = value => value != null && String(value).trim() !== "" &&
   Number.isFinite(Number(value)) && Number(value) >= 0;
 
 function accountState(row) {
+  const deliveredLitres = combinedLitres(row.received_quantity, row.received_extraquantity);
+  const quantities = {
+    deliveredLitres,
+    orderedLitres: combinedLitres(row.total_qty, row.total_extra),
+    scheduledAmount: scheduledAmount(row),
+  };
   const delivered = row.received_fullamount ??
-    (valid(row.received_quantity) && valid(row.price)
-      ? Number(row.received_quantity) * Number(row.price) : null);
+    (valid(deliveredLitres) && valid(row.price)
+      ? deliveredLitres * Number(row.price) : null);
   if (!row.dailymilkstatusid || !row.userid || !valid(delivered) || !valid(row.paidamount)) {
-    return { ...row, payment_status: "Review", balanceamount: null, bucket: "other" };
+    return { ...row, ...quantities, payment_status: "Review", balanceamount: null, bucket: "other" };
   }
   const state = getPaymentState({ ...row, received_fullamount: delivered });
   return {
     ...row,
+    ...quantities,
     deliveredAmount: state.receivedAmount,
     balanceamount: state.balanceAmount,
     payment_status: state.hasDue ? 0 : state.isPaid ? 1 : "No delivery",

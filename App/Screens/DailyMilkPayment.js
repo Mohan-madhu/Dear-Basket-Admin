@@ -260,7 +260,7 @@ const DailyMilkPayment = () => {
                     </View>
 
                     <View className="flex-row justify-between">
-                        <Text className="text-gray-600">Total Quantity:</Text>
+                        <Text className="text-gray-600">Regular Quantity:</Text>
                         <Text className="font-semibold">{formatQty(bookedQuantity)} L</Text>
                     </View>
 
@@ -292,9 +292,9 @@ const DailyMilkPayment = () => {
                         </View>
 
                         <View className="flex-row justify-between border-t border-gray-300 pt-2 mt-1">
-                            <Text className="text-lg font-bold text-gray-800">Booked Total:</Text>
+                            <Text className="text-lg font-bold text-gray-800">Scheduled total:</Text>
                             <Text className="text-lg font-bold text-green-600">
-                                ₹{formatAmount(bookedAmount)}
+                                {bookedAmount == null ? '—' : '₹' + formatAmount(bookedAmount)}
                             </Text>
                         </View>
 

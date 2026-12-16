@@ -1,3 +1,4 @@
+import { variantDiscount } from "../../App_Utils/Utils/productPricing";
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { getImageUrl } from '../../config';
 import { View, Text, ScrollView, TouchableOpacity, FlatList, Modal, Dimensions, Alert, StyleSheet, Button, Pressable } from 'react-native';
@@ -484,7 +485,7 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
                 variantname: selectedVariant.variantname,
                 price: selectedVariant.sellingprice,
                 baseprice: selectedVariant.baseprice,
-                discount: selectedVariant.discountpercentage,
+                discount: variantDiscount(selectedVariant),
                 quantity: selectedVariant.stockquantity,
                 imageurl: selectedVariant.images?.[0] || product.imageurl,
                 orderquantity: 1,
@@ -521,7 +522,7 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
         //   variantname: selectedVariant.variantname,
         //   price: selectedVariant.sellingprice,
         //   baseprice: selectedVariant.baseprice,
-        //   discount: selectedVariant.discountpercentage,
+        //   discount: variantDiscount(selectedVariant),
         //   quantity: selectedVariant.stockquantity,
         //   imageurl: selectedVariant.images?.[0] || product.imageurl,
         //   orderquantity: 1
@@ -535,7 +536,7 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
             variantname: selectedVariant.variantname,
             price: selectedVariant.sellingprice,
             baseprice: selectedVariant.baseprice,
-            discount: selectedVariant.discountpercentage,
+            discount: variantDiscount(selectedVariant),
             quantity: selectedVariant.stockquantity,
             imageurl: selectedVariant.images?.[0] || product.imageurl,
             orderquantity: 1,
@@ -732,13 +733,13 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
                                 <Text className="text-xl font-bold text-gray-900 mr-2">
                                     Rs. {Number(selectedVariant?.sellingprice || 0).toFixed(2)}
                                 </Text>
-                                {selectedVariant?.discountpercentage > 0 && (
+                                {variantDiscount(selectedVariant) > 0 && (
                                     <>
                                         <Text className="text-sm text-gray-500 line-through mr-2">
                                             Rs. {Number(selectedVariant?.baseprice || 0).toFixed(2)}
                                         </Text>
                                         <Text className="text-sm text-green-600">
-                                            {selectedVariant?.discountpercentage}% OFF
+                                            {variantDiscount(selectedVariant)}% OFF
                                         </Text>
                                     </>
                                 )}
@@ -828,7 +829,7 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
                                 <View className="flex-row items-center justify-between mt-4 mb-4 p-3 bg-gray-50 rounded-lg">
                                     <View className="flex-row items-center">
                                         <Text className="text-lg font-semibold text-gray-900 mr-3">₹{(Number(selectedVariant?.sellingprice || 0) * (cartItem?.orderquantity || 0)).toFixed(2)}</Text>
-                                        {selectedVariant?.discountpercentage > 0 && (
+                                        {variantDiscount(selectedVariant) > 0 && (
                                             <Text className="text-sm text-gray-500 line-through">
                                                 ₹{(Number(selectedVariant?.baseprice || 0) * (cartItem?.orderquantity || 0)).toFixed(2)}
                                             </Text>

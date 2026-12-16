@@ -17,12 +17,14 @@ import {
     incrementQuantity,
     decrementQuantity,
     clearNormalCart,
+    refreshGroceryVariants,
     removeFromCart,
 } from "../Redux/CartReducer";
 import { FontAwesome } from "@expo/vector-icons";
 import FontAwesome5 from "@expo/vector-icons/FontAwesome5";
 import Toaster from "../../App_Utils/Services/ToastService";
 import PaymentMethodSelector from "../Components_New/PaymentMethodSelector";
+import { discountPercent } from "../../App_Utils/Utils/productPricing";
 import { payWithRazorpay } from "../../App_Utils/Services/RazorpayService";
 import { useLoading } from "../../App_Utils/Contexts/LoadingContext";
 import {
@@ -392,16 +394,7 @@ const ViewCartScreen = () => {
     }, [isdailymilkuser, deliveryOption]);
 
     const validateCartStockBeforeOrder = async () => {
-        const variantIds = cart
-            .map((item) => item?.variantid)
-            .filter(Boolean)
-            .map(String);
-
-        if (variantIds.length === 0) {
-            return { isValid: true, message: "", variantsById: new Map() };
-        }
-
-        const response = await API.GET("ProductVariant");
+        const response = await API.GET_FRESH("ProductVariant");
         const variants = Array.isArray(response?.Response)
             ? response.Response
             : Array.isArray(response)
@@ -410,19 +403,32 @@ const ViewCartScreen = () => {
         const variantsById = new Map(
             variants
                 .filter((variant) => variant?.variantid)
-                .map((variant) => [String(variant.variantid), variant])
+                .map((variant) => [String(variant.variantid).toLowerCase(), variant])
         );
 
+        const updates = {};
+        const changedPrices = [];
         const stockIssues = cart.reduce((issues, item) => {
-            const variantid = String(item?.variantid || "");
-            if (!variantid) return issues;
+            const variantid = String(item?.variantid || "").toLowerCase();
 
             const latestVariant = variantsById.get(variantid);
             const requestedQty = Number(item?.orderquantity || 0);
-            const availableQty = Number(latestVariant?.stockquantity ?? 0);
+            const stock = Number(latestVariant?.stockquantity ?? 0);
+            const limit = Number(latestVariant?.maxorderquantity);
+            const availableQty = limit > 0 ? Math.min(stock, limit) : stock;
             const isActive = latestVariant ? latestVariant?.isactive == null || isEnabledValue(latestVariant?.isactive) : false;
 
-            if (!latestVariant || !isActive || availableQty <= 0 || requestedQty > availableQty) {
+            const price = Number(latestVariant?.sellingprice);
+            if (isActive && latestVariant.sellingprice != null && Number.isFinite(price) && price >= 0) {
+                const baseprice = Number(latestVariant.baseprice ?? price);
+                updates[variantid] = { price, baseprice, discount: discountPercent(baseprice, price),
+                    quantity: stock, stockquantity: availableQty };
+                if (Math.round(price * 100) !== Math.round(Number(item.price) * 100)) {
+                    changedPrices.push(item.productname + ": ₹" + formatCurrency(item.price) + " → ₹" + formatCurrency(price));
+                }
+            }
+            if (!updates[variantid] || !Number.isSafeInteger(requestedQty) || requestedQty < 1 ||
+                !Number.isFinite(availableQty) || requestedQty > availableQty) {
                 issues.push({
                     name: [item?.productname, item?.variantname].filter(Boolean).join(" - ") || "Product",
                     requestedQty,
@@ -433,6 +439,11 @@ const ViewCartScreen = () => {
             return issues;
         }, []);
 
+        dispatch(refreshGroceryVariants(updates));
+        if (changedPrices.length) {
+            return { isValid: false, title: "Prices changed",
+                message: changedPrices.join("\n") + "\nReview your updated cart before paying." };
+        }
         if (!stockIssues.length) {
             return { isValid: true, message: "", variantsById };
         }
@@ -525,7 +536,7 @@ const ViewCartScreen = () => {
             if (!stockCheck.isValid) {
                 setLoading(false);
                 Alert.alert(
-                    "Stock Changed",
+                    stockCheck.title || "Stock Changed",
                     stockCheck.message,
                     [{ text: "OK" }]
                 );
@@ -541,6 +552,7 @@ const ViewCartScreen = () => {
                 paymentMethod,
                 items: cart.map((item) => ({
                     variantid: item?.variantid,
+                    price: Number(item.price),
                     orderquantity: item?.orderquantity,
                 })),
             });
@@ -691,6 +703,7 @@ const ViewCartScreen = () => {
                 try {
                     paymentResult = await payWithRazorpay({
                         orderType: "GROCERY",
+                        expectedAmount: total + data.tax + deliveryfeeValue,
                         orderId: ProductOrderid,
                         userData,
                         description: `Dear Basket order ${ProductOrderid}`,

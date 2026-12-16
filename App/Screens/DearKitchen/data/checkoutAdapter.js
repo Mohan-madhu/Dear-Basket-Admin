@@ -18,20 +18,21 @@ export const getDearKitchenOrderTotals = (cart = []) => {
 
       return {
         count: summary.count + quantity,
-        itemTotal: summary.itemTotal + quantity * price,
+        itemTotal: summary.itemTotal + quantity * Math.round(price * 100),
       };
     },
     { count: 0, itemTotal: 0 }
   );
 
-  const tax = (itemSummary.itemTotal * DEAR_KITCHEN_TAX_PERCENTAGE) / 100;
-  const totalAmount = itemSummary.itemTotal + DEAR_KITCHEN_DELIVERY_CHARGE + tax;
+  const taxPaise = Math.round(itemSummary.itemTotal * DEAR_KITCHEN_TAX_PERCENTAGE / 100);
+  const totalAmount = (itemSummary.itemTotal + Math.round(DEAR_KITCHEN_DELIVERY_CHARGE * 100) + taxPaise) / 100;
 
   return {
-    ...itemSummary,
+    count: itemSummary.count,
+    itemTotal: itemSummary.itemTotal / 100,
     deliveryCharge: DEAR_KITCHEN_DELIVERY_CHARGE,
     taxPercentage: DEAR_KITCHEN_TAX_PERCENTAGE,
-    tax,
+    tax: taxPaise / 100,
     totalAmount,
   };
 };

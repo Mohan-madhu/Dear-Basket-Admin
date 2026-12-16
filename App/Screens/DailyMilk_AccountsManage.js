@@ -291,7 +291,7 @@ const UserDetailsCard = ({ order, navigation }) => {
               ₹{order.price || 0}
             </Text>
             <Text className="text-gray-500 text-xs mt-1">
-              Total: ₹{order.totalamount || 0}
+              Total: {order.scheduledAmount == null ? '—' : '₹' + order.scheduledAmount}
             </Text>
           </View>
 
@@ -359,9 +359,9 @@ const UserDetailsCard = ({ order, navigation }) => {
         {/* Amount Summary */}
         <View className="bg-gray-50 border border-gray-100 rounded-xl p-4">
           <View className="flex-row justify-between items-center mb-2">
-            <Text className="text-gray-600 font-medium">Total Amount</Text>
+            <Text className="text-gray-600 font-medium">Scheduled total</Text>
             <Text className="text-gray-800 font-bold text-lg">
-              ₹{order.totalamount || 0}
+              {order.scheduledAmount == null ? '—' : '₹' + order.scheduledAmount}
             </Text>
           </View>
 
@@ -384,13 +384,13 @@ const UserDetailsCard = ({ order, navigation }) => {
             </Text>
           </View>
 
-          {(order.total_qty !== null || order.received_quantity !== null) && (
+          {(order.orderedLitres != null || order.deliveredLitres != null) && (
             <View className="pt-3 mt-2 border-t border-gray-200 flex-row justify-between">
               <Text className="text-gray-500 text-xs">
-                Ordered: {order.total_qty || 0}L
+                Ordered: {order.orderedLitres == null ? '—' : order.orderedLitres + 'L'}
               </Text>
               <Text className="text-gray-500 text-xs">
-                Delivered: {order.received_quantity || 0}L
+                Delivered: {order.deliveredLitres == null ? '—' : order.deliveredLitres + 'L'}
               </Text>
             </View>
           )}

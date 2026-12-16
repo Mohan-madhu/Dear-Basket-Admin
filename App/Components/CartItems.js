@@ -1,3 +1,4 @@
+import { cartPricing, cartItemName } from "../../App_Utils/Utils/productPricing";
 import React from "react";
 import { Config } from "../../config";
 import { View, Text, Pressable, ScrollView, Alert, TouchableOpacity } from "react-native";
@@ -101,7 +102,7 @@ export default function CartScreen({ cart, favorites, onToggleFavorite }) {
     const handleRemoveItem = (item) => {
         Alert.alert(
             "Remove Item",
-            `Are you sure you want to remove ${item.name} from your cart?`,
+            `Are you sure you want to remove ${cartItemName(item)} from your cart?`,
             [
                 {
                     text: "Cancel",
@@ -121,10 +122,7 @@ export default function CartScreen({ cart, favorites, onToggleFavorite }) {
 
                 const isFavorite = favorites.some(fav => fav.variantid === item.variantid);
                 //  log("Cart Item:", JSON.stringify(item, null, 2));
-                const pricePerItem = Math.round(Number(item.baseprice) * (1 - item.discount / 100));
-                //  log("Price Per Item:", pricePerItem);
-                const totalPrice = pricePerItem * Number(item.orderquantity);
-                const originalTotal = item.baseprice * item.orderquantity;
+                const { pricePerItem, totalPrice, originalTotal, discount } = cartPricing(item);
 
                 return (
                     <TouchableOpacity
@@ -204,7 +202,7 @@ export default function CartScreen({ cart, favorites, onToggleFavorite }) {
                             {/* Name & Price */}
                             <View className="flex-row justify-between">
                                 <Text className="text-sm font-semibold flex-1" numberOfLines={2}>
-                                    {item.variantname || item.name || item.productname || "Item"}
+                                    {cartItemName(item)}
                                 </Text>
                                 <Text className="text-sm font-bold text-green-600 ml-1">
                                      Rs. {pricePerItem.toFixed(2)}
@@ -221,9 +219,9 @@ export default function CartScreen({ cart, favorites, onToggleFavorite }) {
                                 <Text className="text-[10px] bg-gray-100 px-1 py-0.5 rounded mr-1">
                                     {item.quantity}
                                 </Text>
-                                {item.discount > 0 && (
+                                {discount > 0 && (
                                     <Text className="text-[10px] bg-green-100 text-green-800 px-1 py-0.5 rounded">
-                                        {item.discount}% OFF
+                                        {discount}% OFF
                                     </Text>
                                 )}
                             </View>
@@ -271,7 +269,7 @@ export default function CartScreen({ cart, favorites, onToggleFavorite }) {
                                     <Text className="text-sm font-bold">
                                          Rs. {totalPrice.toFixed(2)}
                                     </Text>
-                                    {item.discount > 0 && (
+                                    {discount > 0 && (
                                         <Text className="text-[10px] text-gray-400 line-through">
                                              Rs. {originalTotal.toFixed(2)}
                                         </Text>

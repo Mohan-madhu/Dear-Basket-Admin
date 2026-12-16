@@ -375,7 +375,8 @@ const OfferCreationPage = () => {
                                 placeholder: offerType === "Discount" ? "10" : offerType === "Free Shipping" ? "0" : "5",
                                 required: true,
                                 keyboardType: "numeric",
-                                suffix: offerType === "Discount" ? "%" : offerType === "Free Shipping" ? "" : "$",
+                                prefix: offerType === "Cashback" ? "₹" : "",
+                                suffix: offerType === "Discount" ? "%" : "",
                             })}
 
                             {/* Conditional Fields for Discount */}
@@ -387,7 +388,7 @@ const OfferCreationPage = () => {
                                         onChangeText: setMinOrderValue,
                                         placeholder: "50",
                                         keyboardType: "numeric",
-                                        suffix: "$",
+                                        prefix: "₹",
                                     })}
 
                                     {renderInputField({
@@ -396,7 +397,7 @@ const OfferCreationPage = () => {
                                         onChangeText: setMaxDiscount,
                                         placeholder: "20",
                                         keyboardType: "numeric",
-                                        suffix: "$",
+                                        prefix: "₹",
                                     })}
                                 </>
                             )}

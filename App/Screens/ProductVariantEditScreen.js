@@ -1,3 +1,4 @@
+import { variantDiscount } from "../../App_Utils/Utils/productPricing";
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, Image, Alert, Switch, Modal, KeyboardAvoidingView, Platform } from 'react-native';
 import { useLoading } from '../../App_Utils/Contexts/LoadingContext';
@@ -179,7 +180,7 @@ const VariantEditScreen = () => {
                 weight: convertWeightToKg(variantData.weight, weightUnit),
                 baseprice: toNumberOrZero(variantData.baseprice),
                 sellingprice: toNumberOrZero(variantData.sellingprice),
-                discountpercentage: toNumberOrZero(variantData.discountpercentage),
+                discountpercentage: variantDiscount(variantData),
                 stockquantity: toNumberOrZero(variantData.stockquantity),
                 luu: USER
             };
@@ -411,9 +412,8 @@ const VariantEditScreen = () => {
                             <View className="flex-1 mr-2">
                                 <Text className="text-gray-600 mb-1">Discount (%)</Text>
                                 <TextInput
-                                    value={variantData.discountpercentage?.toString()}
-                                    onChangeText={(text) => handleInputChange('discountpercentage', text)}
-                                    editable={isEditing}
+                                    value={String(variantDiscount(variantData))}
+                                    editable={false}
                                     keyboardType="numeric"
                                     className="border border-gray-300 rounded-lg p-3"
                                 />

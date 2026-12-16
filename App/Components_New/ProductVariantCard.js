@@ -1,3 +1,4 @@
+import { variantDiscount } from "../../App_Utils/Utils/productPricing";
 import React, { useEffect, useState } from 'react';
 import { getImageUrl } from '../../config';
 import { View, Text, TouchableOpacity, Alert } from 'react-native';
@@ -19,7 +20,7 @@ const ProductVariantCard = ({ variant, isActive, handleEditVariant }) => {
   const dispatch = useDispatch();
   const { favorites } = useSelector((state) => state.favorites); // Adjust based on your Redux structure
   
-  const hasDiscount = variant.discountpercentage > 0;
+  const hasDiscount = variantDiscount(variant) > 0;
   const log = createLogger("ProductVariantCard");
   const { setLoading } = useLoading();
 
@@ -63,7 +64,7 @@ const ProductVariantCard = ({ variant, isActive, handleEditVariant }) => {
         variantname: variant.variantname,
         price: variant.sellingprice,
         baseprice: variant.baseprice,
-        discount: variant.discountpercentage,
+        discount: variantDiscount(variant),
         quantity: variant.stockquantity,
         imageurl: variant.images?.[0],
         orderquantity: 1,
@@ -175,11 +176,11 @@ const ProductVariantCard = ({ variant, isActive, handleEditVariant }) => {
       {/* Price section */}
       <View className="flex-row items-center mb-1">
         <Text className="text-base font-bold text-gray-900 mr-2">
-          ₹{variant.sellingprice.toFixed(2)}
+          ₹{Number(variant.sellingprice).toFixed(2)}
         </Text>
         {hasDiscount && (
           <Text className="text-xs text-gray-500 line-through">
-            ₹{variant.baseprice.toFixed(2)}
+            ₹{Number(variant.baseprice).toFixed(2)}
           </Text>
         )}
       </View>
@@ -188,7 +189,7 @@ const ProductVariantCard = ({ variant, isActive, handleEditVariant }) => {
       {hasDiscount && (
         <View className="bg-green-100 px-2 py-1 rounded-full self-start mb-2">
           <Text className="text-green-800 text-xs font-medium">
-            {variant.discountpercentage}% OFF
+            {variantDiscount(variant)}% OFF
           </Text>
         </View>
       )}

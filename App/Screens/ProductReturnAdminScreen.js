@@ -1,3 +1,4 @@
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -386,6 +387,8 @@ const ProductReturnAdminScreen = ({ navigation }) => {
         animationType="slide"
         onRequestClose={() => setDetailsVisible(false)}
       >
+        <SafeAreaProvider>
+        <SafeAreaView style={{ flex: 1 }} edges={["top", "bottom"]}>
         <View className="flex-1 bg-gray-100">
           <View className="bg-white px-3 pt-2 pb-2 border-b border-gray-200">
             <View className="flex-row items-center justify-between">
@@ -634,6 +637,8 @@ const ProductReturnAdminScreen = ({ navigation }) => {
               </View>
           </ScrollView>
         </View>
+        </SafeAreaView>
+        </SafeAreaProvider>
       </Modal>
     </View>
   );

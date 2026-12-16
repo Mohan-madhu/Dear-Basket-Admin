@@ -477,7 +477,7 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
                         </TouchableOpacity>
                     </View>
                     <Text className="mt-3 text-[15px] text-blue-600 font-black tracking-widest uppercase">
-                        Total: ₹ {((quantities[currentProduct.transid] || 0) * Number(currentProduct.price || 0)).toFixed(2)}
+                        Per day: ₹ {((quantities[currentProduct.transid] || 0) * Number(currentProduct.price || 0)).toFixed(2)}
                     </Text>
                 </View>
             )}

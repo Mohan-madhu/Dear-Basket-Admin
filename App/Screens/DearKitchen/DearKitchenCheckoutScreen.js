@@ -75,7 +75,7 @@ const formatDeliveryOptionDate = (dateString) => {
 const parseSlotTimeToMinutes = (value) => {
   if (!value) return null;
   const text = String(value).trim();
-  const match = text.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?/i);
+  const match = text.replace(/^\d{4}-\d{2}-\d{2}T/, "").match(/(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*(AM|PM)?/i);
   if (!match) return null;
 
   let hour = Number(match[1]);
@@ -117,10 +117,10 @@ const isSlotAvailableForDate = (slot, deliveryDate) => {
   if (!slot || !isEnabledValue(slot?.isactive) || !isEnabledValue(slot?.isavailable)) return false;
 
   const today = getISTDateString();
-  if (deliveryDate && deliveryDate !== today) return true;
+  if (deliveryDate && deliveryDate !== today) return deliveryDate > today;
 
   const startMinutes = getSlotStartMinutes(slot);
-  if (startMinutes == null) return true;
+  if (startMinutes == null) return false;
 
   const now = getISTNow();
   const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
@@ -165,6 +165,7 @@ export default function DearKitchenCheckoutScreen() {
   const [loading, setLoading] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const checkoutOrderIdRef = useRef(null);
+  const submitting = useRef(false);
   const [userData, setUserData] = useState(null);
   const [kitchenDetail, setKitchenDetail] = useState(null);
   const [selectedMealTypeId, setSelectedMealTypeId] = useState(null);
@@ -187,6 +188,12 @@ export default function DearKitchenCheckoutScreen() {
   const mealTypes = kitchenDetail?.mealTypes || [];
   const timeslots = kitchenDetail?.timeslots || [];
   const kitchenAllowsPrebooking = Number(kitchenDetail?.kitchen?.allowprebooking || 0) === 1;
+  const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60000));
+  useEffect(() => {
+    const timer = setInterval(() => setMinute(Math.floor(Date.now() / 60000)), 10000);
+    return () => clearInterval(timer);
+  }, []);
+  const today = getISTDateString();
   const deliveryDateOptions = useMemo(() => {
     const maxOffset = kitchenAllowsPrebooking ? 2 : 0;
     return Array.from({ length: maxOffset + 1 }, (_, index) => {
@@ -197,7 +204,7 @@ export default function DearKitchenCheckoutScreen() {
         subtitle: formatDeliveryOptionDate(value),
       };
     });
-  }, [kitchenAllowsPrebooking]);
+  }, [kitchenAllowsPrebooking, today]);
   const hasKitchenContextLoaded = !!kitchenDetail;
   const isCartMealTypeAvailable =
     !cartMealTypeId ||
@@ -227,7 +234,7 @@ export default function DearKitchenCheckoutScreen() {
 
   const availableSlots = useMemo(
     () => mealSlots.filter((slot) => isSlotAvailableForDate(slot, selectedDeliveryDate)),
-    [mealSlots, selectedDeliveryDate]
+    [mealSlots, selectedDeliveryDate, minute]
   );
   const displayMealSlots = useMemo(
     () =>
@@ -239,7 +246,7 @@ export default function DearKitchenCheckoutScreen() {
         }
         return aAvailable ? -1 : 1;
       }),
-    [mealSlots, selectedDeliveryDate]
+    [mealSlots, selectedDeliveryDate, minute]
   );
   const selectedSlot =
     availableSlots.find((slot) => String(slot.slotid) === String(selectedSlotId)) ||
@@ -302,23 +309,16 @@ export default function DearKitchenCheckoutScreen() {
   }, [cartMealTypeId]);
 
   useEffect(() => {
-    if (kitchenAllowsPrebooking) return;
-    const today = getISTDateString();
+    if (kitchenAllowsPrebooking && selectedDeliveryDate >= today) return;
     if (selectedDeliveryDate !== today) {
       setSelectedDeliveryDate(today);
     }
-  }, [kitchenAllowsPrebooking, selectedDeliveryDate]);
+  }, [kitchenAllowsPrebooking, selectedDeliveryDate, today]);
 
   useEffect(() => {
-    if (availableSlots.length === 0) {
-      if (selectedSlotId) setSelectedSlotId(null);
-      return;
-    }
-
-    const currentSlotStillAvailable = availableSlots.some(
-      (slot) => String(slot.slotid) === String(selectedSlotId)
-    );
-    if (!currentSlotStillAvailable) {
+    // Default only on initial load or an explicit date change. Never silently
+    // move an expired selection to another delivery slot.
+    if (selectedSlotId == null && availableSlots.length) {
       setSelectedSlotId(availableSlots[0].slotid);
     }
   }, [availableSlots, selectedSlotId]);
@@ -342,6 +342,7 @@ export default function DearKitchenCheckoutScreen() {
     if (!selectedMealType?.mealtypeid) return "Meal type is required.";
     if (mealSlots.length === 0) return "No delivery slots are configured for this meal.";
     if (!selectedSlot?.slotid) return "No delivery slots are available right now for this meal.";
+    if (!isSlotAvailableForDate(selectedSlot, selectedDeliveryDate)) return "That slot has passed. Choose another delivery time.";
     if (!address.trim()) return "Address is required.";
     if (!city.trim()) return "City is required.";
     if (!state.trim()) return "State is required.";
@@ -359,7 +360,7 @@ export default function DearKitchenCheckoutScreen() {
   };
 
   const placeOrder = async () => {
-    if (placingOrder) return;
+    if (submitting.current || placingOrder) return;
 
     const validationError = validate();
     if (validationError) {
@@ -408,6 +409,7 @@ export default function DearKitchenCheckoutScreen() {
     });
 
     try {
+      submitting.current = true;
       setPlacingOrder(true);
       setGlobalLoading(true, "Placing Dear Kitchen order...");
 
@@ -436,6 +438,7 @@ export default function DearKitchenCheckoutScreen() {
         try {
           await payWithRazorpay({
             orderType: "DK",
+            expectedAmount: totals.totalAmount,
             orderId: createdOrderId,
             userData,
             description: `Dear Kitchen order ${createdOrderId}`,
@@ -464,6 +467,7 @@ export default function DearKitchenCheckoutScreen() {
               await DearKitchenAPI.PUT("Orders", {
                 orderid: createdOrderId,
                 orderstatus: "Cancelled",
+                cancelIfUnpaid: true,
                 statusactorname: userData?.name || "Dear Kitchen User",
                 luu: userData?.name || "Dear Kitchen User",
               });
@@ -511,6 +515,7 @@ export default function DearKitchenCheckoutScreen() {
       console.error("Dear Kitchen checkout error:", error);
       Alert.alert("Checkout", getUserFacingErrorMessage(error, "Failed to place order."));
     } finally {
+      submitting.current = false;
       setPlacingOrder(false);
       setGlobalLoading(false);
     }
@@ -685,6 +690,9 @@ export default function DearKitchenCheckoutScreen() {
             {mealSlots.length > 0 ? (
               <View className="mt-4">
                 <Text className="text-[12px] font-bold uppercase text-slate-500">Delivery Slot</Text>
+                {selectedSlotId != null && !selectedSlot && (
+                  <Text className="text-amber-800 mt-1">Your slot expired. Choose another delivery time.</Text>
+                )}
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-2">
                   {displayMealSlots.map((slot) => {
                     const available = isSlotAvailableForDate(slot, selectedDeliveryDate);
@@ -752,7 +760,7 @@ export default function DearKitchenCheckoutScreen() {
                       onIncrement={() => updateQuantity(item, 1)}
                     />
                     <Text className="text-[14px] font-black text-slate-900">
-                      Rs. {(Number(item.price || 0) * Number(item.orderquantity || 0)).toFixed(0)}
+                      Rs. {(Number(item.price || 0) * Number(item.orderquantity || 0)).toFixed(2)}
                     </Text>
                   </View>
                 </View>
@@ -799,19 +807,19 @@ export default function DearKitchenCheckoutScreen() {
             <Text className="text-[16px] font-black text-slate-900">Order Total</Text>
             <View className="mt-3 flex-row items-center justify-between">
               <Text className="text-[13px] text-slate-700">Item total</Text>
-              <Text className="text-[13px] font-bold text-slate-900">Rs. {totals.itemTotal.toFixed(0)}</Text>
+              <Text className="text-[13px] font-bold text-slate-900">Rs. {totals.itemTotal.toFixed(2)}</Text>
             </View>
             <View className="mt-2 flex-row items-center justify-between">
               <Text className="text-[13px] text-slate-700">Delivery charge</Text>
-              <Text className="text-[13px] font-bold text-slate-900">Rs. {totals.deliveryCharge.toFixed(0)}</Text>
+              <Text className="text-[13px] font-bold text-slate-900">Rs. {totals.deliveryCharge.toFixed(2)}</Text>
             </View>
             <View className="mt-2 flex-row items-center justify-between">
               <Text className="text-[13px] text-slate-700">Tax ({totals.taxPercentage}%)</Text>
-              <Text className="text-[13px] font-bold text-slate-900">Rs. {totals.tax.toFixed(0)}</Text>
+              <Text className="text-[13px] font-bold text-slate-900">Rs. {totals.tax.toFixed(2)}</Text>
             </View>
             <View className="mt-3 border-t border-orange-200 pt-3 flex-row items-center justify-between">
               <Text className="text-[15px] font-black text-slate-900">To Pay</Text>
-              <Text className="text-[18px] font-black text-orange-600">Rs. {totals.totalAmount.toFixed(0)}</Text>
+              <Text className="text-[18px] font-black text-orange-600">Rs. {totals.totalAmount.toFixed(2)}</Text>
             </View>
           </View>
 
@@ -837,7 +845,7 @@ export default function DearKitchenCheckoutScreen() {
         <View className="flex-row items-center justify-between">
           <View className="pr-3">
             <Text className="text-[12px] font-bold uppercase text-slate-400">Payable</Text>
-            <Text className="text-[20px] font-black text-slate-900">Rs. {totals.totalAmount.toFixed(0)}</Text>
+            <Text className="text-[20px] font-black text-slate-900">Rs. {totals.totalAmount.toFixed(2)}</Text>
           </View>
           <TouchableOpacity
             disabled={isCheckoutBlocked}

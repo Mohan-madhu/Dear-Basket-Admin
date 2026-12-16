@@ -26,6 +26,28 @@ async function loadMilkPayments(api, userId) {
     }));
 }
 
+// Use the schedule value including extras and cancellations. Older bookings
+// sometimes stored just one day's price in totalamount.
+function scheduledAmount(item) {
+    if (hasAmount(item.fullamount)) return Number(item.fullamount);
+    // A null aggregate means the dashboard could not verify the schedule.
+    if (item.fullamount === null) return null;
+    const stored = hasAmount(item.totalamount) ? Number(item.totalamount) : null;
+    const daily = Number(item.quantity) * Number(item.price);
+    const span = Date.parse(item.bookingenddate) - Date.parse(item.bookingstartdate);
+    if (span === 29 * 86400000 && daily > 0 &&
+        (stored === null || Math.round(stored * 100) === Math.round(daily * 100))) {
+        return Math.round(daily * 3000) / 100;
+    }
+    return stored;
+}
+
+function combinedLitres(regular, extra) {
+    if (!hasAmount(regular) || (extra != null && !hasAmount(extra))) return null;
+    const total = Number(regular ?? 0) + Number(extra ?? 0);
+    return hasAmount(total) ? Number(total.toFixed(4)) : null;
+}
+
 function getPaymentState(item) {
     const received = item.received_fullamount ?? (Number(item.received_baseamount || 0) +
         Number(item.received_extraamount || 0));
@@ -33,7 +55,7 @@ function getPaymentState(item) {
     const paidPaise = Math.round(Number(item.paidamount) * 100);
     const duePaise = Math.max(0, deliveredPaise - paidPaise);
     return {
-        bookedAmount: Number(item.totalamount ?? item.fullamount ?? 0),
+        bookedAmount: scheduledAmount(item),
         receivedAmount: deliveredPaise / 100,
         paidAmount: paidPaise / 100,
         balanceAmount: duePaise / 100,
@@ -43,4 +65,4 @@ function getPaymentState(item) {
     };
 }
 
-module.exports = { loadMilkPayments, getPaymentState };
+module.exports = { loadMilkPayments, getPaymentState, scheduledAmount, combinedLitres };

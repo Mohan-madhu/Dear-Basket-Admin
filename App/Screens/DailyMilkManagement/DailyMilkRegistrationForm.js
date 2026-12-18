@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { getUserFacingErrorMessage } from "../../../App_Utils/Services/APIService";
+import { API, getUserFacingErrorMessage } from "../../../App_Utils/Services/APIService";
 import { useLoading } from "../../../App_Utils/Contexts/LoadingContext";
 import LocationService from "../../../App_Utils/Services/LocationService";
 import FormInput, { FormLabel } from "./components/FormInput";
@@ -69,6 +69,31 @@ export default function DailyMilkRegistrationForm({ userData, onRegistered }) {
     );
   }, [userData?.transid]);
 
+  const [assignment, setAssignment] = useState("checking");
+  const checking = useRef(0);
+  const submitting = useRef(false);
+  const [paying, setPaying] = useState(false);
+
+  const checkAssignment = async () => {
+    const check = ++checking.current;
+    setAssignment("checking");
+    try {
+      const result = await API.GET_FRESH(`User/daily-milk-partner/${encodeURIComponent(userData.transid)}`);
+      if (check !== checking.current) return false;
+      if (typeof result?.assigned !== "boolean") throw new Error("Missing assignment status");
+      setAssignment(result.assigned ? "assigned" : "pending");
+      return result.assigned;
+    } catch {
+      if (check === checking.current) setAssignment("error");
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    if (userData?.transid) checkAssignment();
+    return () => { checking.current += 1; };
+  }, [userData?.transid]);
+
   const fetchLocation = async () => {
     try {
       await LocationService({
@@ -124,8 +149,12 @@ export default function DailyMilkRegistrationForm({ userData, onRegistered }) {
       return;
     }
 
-    setLoading(true, "Opening ₹199 refundable security deposit payment...");
+    if (submitting.current) return;
+    submitting.current = true;
+    setPaying(true);
     try {
+      if (!(await checkAssignment())) return;
+      setLoading(true, "Opening ₹199 refundable security deposit payment...");
       await payDailyMilkDeposit({ registration: payload, userData });
       Alert.alert("Done", "Payment successful. Your Daily Milk registration is active.", [
         {
@@ -143,8 +172,8 @@ export default function DailyMilkRegistrationForm({ userData, onRegistered }) {
         );
       } else if (error?.stage === "verify") {
         Alert.alert(
-          "Payment received",
-          "Your payment was received. Registration confirmation can take a moment. Refresh Daily Milk to check; if it still does not appear, contact support.",
+          "Deposit unconfirmed",
+          error.message,
           [
             { text: "Later", style: "cancel" },
             {
@@ -165,6 +194,8 @@ export default function DailyMilkRegistrationForm({ userData, onRegistered }) {
         );
       }
     } finally {
+      submitting.current = false;
+      setPaying(false);
       setLoading(false);
     }
   };
@@ -248,13 +279,24 @@ export default function DailyMilkRegistrationForm({ userData, onRegistered }) {
           </Text>
         </View>
 
+        {assignment === "pending" && (
+          <Text className="text-amber-100 mb-3">
+            Ask Dear Basket support to assign a delivery partner to your account before paying the deposit.
+          </Text>
+        )}
+        {assignment === "error" && (
+          <Text className="text-amber-100 mb-3">We couldn’t confirm your delivery partner. Check your connection and try again.</Text>
+        )}
         <TouchableOpacity
           activeOpacity={0.9}
-          onPress={submit}
+          disabled={paying || assignment === "checking"}
+          onPress={assignment === "assigned" ? submit : checkAssignment}
           className="rounded-2xl bg-cyan-500 px-4 py-4 items-center"
         >
           <Text className="text-slate-950 font-black text-base">
-            Pay ₹199 & Register
+            {assignment === "checking" ? "Checking delivery partner…"
+              : paying ? "Payment in progress…"
+              : assignment === "assigned" ? "Pay ₹199 & Register" : "Check again"}
           </Text>
         </TouchableOpacity>
       </ScrollView>

@@ -130,13 +130,12 @@ const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) =>
 
     // ──────────────────────────────────────────────────────────
     // Renewal starts from the day after the previous booking ends. New bookings
-    // use the separate three-day lead-time rule in DailyMilkUserBooking30Days.
+    // use the separate evening cutoff in DailyMilkUserBooking30Days.
     // ──────────────────────────────────────────────────────────
     const TODAY = new Date();
     // Renewal dates are prefilled from the previous booking and are not forced
     // through the new-booking lead-time rule.
     const SAFE_DATE = new Date();
-    // SAFE_DATE.setDate(TODAY.getDate() + 3);
 
     const MIN_DAY = SAFE_DATE.getDate();
     const MIN_MONTH = SAFE_DATE.getMonth() + 1; // 1-12
@@ -597,7 +596,7 @@ const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) =>
                         </TouchableOpacity>
                     </View>
                     <Text className="mt-3 text-[12px] text-blue-600 font-black tracking-widest uppercase">
-                        Total: ₹ {((quantities[currentProduct.transid] || 0) * Number(currentProduct.price || 0)).toFixed(2)}
+                        Per day: ₹ {((quantities[currentProduct.transid] || 0) * Number(currentProduct.price || 0)).toFixed(2)}
                     </Text>
                 </View>
             )}

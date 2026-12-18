@@ -1,3 +1,4 @@
+import { loadAdminMilkAccounts } from "../../App_Utils/Utils/adminMilkAccounts";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
@@ -186,19 +187,8 @@ const calculateRangeValuesFromRecord = (record, range) => {
   };
 };
 
-const getDeliveredValue = (record) => {
-  if (record?.received_fullamount !== undefined && record?.received_fullamount !== null && record?.received_fullamount !== "") {
-    return Number(record.received_fullamount) || 0;
-  }
-  return Number(record?.received_baseamount || 0) + Number(record?.received_extraamount || 0);
-};
-
-const getPayableBalance = (record) => {
-  const balance = getDeliveredValue(record) - Number(record?.paidamount || 0);
-  return balance > 0 ? balance : 0;
-};
-
 const getPaymentStatusText = (status) => {
+  if (typeof status === "string") return status;
   if (status === 1) return "Paid";
   if (status === 0 || status === null) return "Pending";
   return "Unknown";
@@ -305,9 +295,10 @@ const ViewDailyMilkUsers = ({ navigation }) => {
   const fetchDashboardData = async () => {
     try {
       setLoading(true, "Fetching daily milk dashboard...");
-      const res = await API.GET("DailyMilkStatus/DailyMilkAccountsDashboard");
-      setDashboardData(res?.Response || []);
+      const accounts = await loadAdminMilkAccounts(API);
+      setDashboardData(accounts);
     } catch (err) {
+      setDashboardData([]);
       console.error(err);
       Alert.alert("Error", "Failed to fetch daily milk dashboard data");
     } finally {
@@ -317,7 +308,8 @@ const ViewDailyMilkUsers = ({ navigation }) => {
 
   useEffect(() => {
     fetchDashboardData();
-  }, []);
+    return navigation.addListener("focus", fetchDashboardData);
+  }, [navigation]);
 
   const activeRange = useMemo(() => {
     return getRangeForFilter(selectedFilter, customStart, customEnd);
@@ -393,7 +385,8 @@ const ViewDailyMilkUsers = ({ navigation }) => {
 
       map[key].totalLitres += values.litres;
       map[key].totalAmount += values.amount;
-      map[key].balanceAmount += getPayableBalance(record);
+      if (record.balanceamount === null) map[key].balanceAmount = null;
+      else if (map[key].balanceAmount !== null) map[key].balanceAmount += record.balanceamount;
       map[key].bookingCount += 1;
       map[key].records.push(record);
 
@@ -402,7 +395,10 @@ const ViewDailyMilkUsers = ({ navigation }) => {
       if (!map[key].address && record.address) map[key].address = record.address;
       if (!map[key].phonenumber && record.phonenumber) map[key].phonenumber = record.phonenumber;
       if (!map[key].partner_name && record.partner_name) map[key].partner_name = record.partner_name;
-      if (record.payment_status != null) map[key].payment_status = record.payment_status;
+      const user = map[key];
+      if (user.balanceAmount === null) user.payment_status = "Review";
+      else if (user.balanceAmount > 0) user.payment_status = 0;
+      else if (record.payment_status === 1) user.payment_status = 1;
     });
 
     return Object.values(map).sort((a, b) => {
@@ -770,7 +766,7 @@ const ViewDailyMilkUsers = ({ navigation }) => {
                       <View className="items-center flex-1">
                         <Text className="text-gray-400 text-xs">Balance</Text>
                         <Text className="text-red-600 font-bold mt-1">
-                          {formatCurrency(user.balanceAmount)}
+                          {user.balanceAmount === null ? "—" : formatCurrency(user.balanceAmount)}
                         </Text>
                       </View>
 
@@ -1009,7 +1005,7 @@ const ViewDailyMilkUsers = ({ navigation }) => {
                       <View className="w-[48%] bg-white rounded-xl p-3 border border-gray-100 mb-2">
                         <Text className="text-gray-400 text-xs">Balance</Text>
                         <Text className="text-red-600 font-bold mt-1">
-                          {formatCurrency(getPayableBalance(record))}
+                          {record.balanceamount === null ? "—" : formatCurrency(record.balanceamount)}
                         </Text>
                       </View>
                     </View>

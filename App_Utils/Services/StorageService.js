@@ -1,11 +1,15 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const Storage= {
+  async storeRequired(id, data) {
+    await AsyncStorage.setItem(id, JSON.stringify(data));
+  },
+
   async storeData(id, data) {
     // console.log(id,data)
     // console.log( JSON.stringify(data))
     try {
-      await AsyncStorage.setItem(id, JSON.stringify(data));
+      await Storage.storeRequired(id, data);
     } catch (error) {
       console.error("Error storing data:", error);
     }

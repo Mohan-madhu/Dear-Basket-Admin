@@ -1,3 +1,4 @@
+import { loadAdminMilkAccounts, paymentDetails } from "../../App_Utils/Utils/adminMilkAccounts";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
@@ -85,30 +86,6 @@ const buildProductFilters = (orders) => {
   ];
 };
 
-const getActualBalanceDue = (order) => {
-  const price = Number(order?.price || 0);
-  const receivedValue = order?.received_fullamount !== undefined
-    ? Number(order.received_fullamount)
-    : (Number(order?.received_quantity || 0) * price);
-  const paidAmount = Number(order?.paidamount || 0);
-  const actualBalance = receivedValue - paidAmount;
-  return actualBalance > 0 ? actualBalance : 0;
-};
-
-const isDailyMilkPaymentPaid = (order) => {
-  const receivedValue = order?.received_fullamount !== undefined
-    ? Number(order.received_fullamount)
-    : (Number(order?.received_quantity || 0) * Number(order?.price || 0));
-  const paidAmount = Number(order?.paidamount || 0);
-  const status = String(order?.payment_status ?? "").trim().toLowerCase();
-
-  return receivedValue > 0 && (
-    status === "1" ||
-    status === "paid" ||
-    paidAmount >= receivedValue - 0.009
-  );
-};
-
 const ProductFilterBar = ({ products, selectedFilter, onChange }) => {
   if (!products?.length) return null;
 
@@ -171,6 +148,7 @@ const ProductFilterBar = ({ products, selectedFilter, onChange }) => {
 };
 
 const getPaymentStatusText = (status) => {
+  if (typeof status === "string") return status;
   if (status === 1) return "Paid";
   if (status === 0 || status === null) return "Pending";
   return "Unknown";
@@ -313,7 +291,7 @@ const UserDetailsCard = ({ order, navigation }) => {
               ₹{order.price || 0}
             </Text>
             <Text className="text-gray-500 text-xs mt-1">
-              Total: ₹{order.totalamount || 0}
+              Total: {order.scheduledAmount == null ? '—' : '₹' + order.scheduledAmount}
             </Text>
           </View>
 
@@ -381,32 +359,38 @@ const UserDetailsCard = ({ order, navigation }) => {
         {/* Amount Summary */}
         <View className="bg-gray-50 border border-gray-100 rounded-xl p-4">
           <View className="flex-row justify-between items-center mb-2">
-            <Text className="text-gray-600 font-medium">Total Amount</Text>
+            <Text className="text-gray-600 font-medium">Scheduled total</Text>
             <Text className="text-gray-800 font-bold text-lg">
-              ₹{order.totalamount || 0}
+              {order.scheduledAmount == null ? '—' : '₹' + order.scheduledAmount}
             </Text>
           </View>
 
           <View className="flex-row justify-between items-center mb-2">
+            <Text className="text-gray-600 font-medium">Paid</Text>
+            <Text className="text-gray-800 font-bold text-lg">
+              {order.balanceamount === null ? "—" : `₹${order.paidamount}`}
+            </Text>
+          </View>
+          <View className="flex-row justify-between items-center mb-2">
             <Text className="text-gray-600 font-medium">Balance Due</Text>
             <Text
               className={`font-bold text-lg ${
-                getActualBalanceDue(order) > 0
+                order.balanceamount > 0
                   ? "text-red-600"
                   : "text-green-600"
               }`}
             >
-              ₹{getActualBalanceDue(order)}
+              {order.balanceamount === null ? "—" : `₹${order.balanceamount}`}
             </Text>
           </View>
 
-          {(order.total_qty !== null || order.received_quantity !== null) && (
+          {(order.orderedLitres != null || order.deliveredLitres != null) && (
             <View className="pt-3 mt-2 border-t border-gray-200 flex-row justify-between">
               <Text className="text-gray-500 text-xs">
-                Ordered: {order.total_qty || 0}L
+                Ordered: {order.orderedLitres == null ? '—' : order.orderedLitres + 'L'}
               </Text>
               <Text className="text-gray-500 text-xs">
-                Delivered: {order.received_quantity || 0}L
+                Delivered: {order.deliveredLitres == null ? '—' : order.deliveredLitres + 'L'}
               </Text>
             </View>
           )}
@@ -446,9 +430,7 @@ const UserDetailsCard = ({ order, navigation }) => {
 
             <TouchableOpacity
               className="flex-1 flex-row items-center justify-center bg-emerald-500 px-3 py-3 rounded-xl"
-              onPress={() => {
-                // navigation.navigate("PaymentScreen", { orderData: order });
-              }}
+              onPress={() => Alert.alert("Payment details", paymentDetails(order))}
             >
               <Icon name="payment" size={16} color="#fff" />
               <Text className="text-white font-medium ml-2 text-sm">
@@ -468,16 +450,10 @@ const PartnerWiseOrderList = ({ orders, paymentStatusFilter, navigation }) => {
   const [expandedPartner, setExpandedPartner] = useState(null);
   const [expandedUser, setExpandedUser] = useState(null);
 
-  const filteredOrders = useMemo(() => {
-    return (orders || []).filter((order) => {
-      const actualBalance = getActualBalanceDue(order);
-      if (paymentStatusFilter === "all") return true;
-      if (paymentStatusFilter === "paid") return isDailyMilkPaymentPaid(order);
-      if (paymentStatusFilter === "pending")
-        return !isDailyMilkPaymentPaid(order) && actualBalance > 0;
-      return true;
-    });
-  }, [orders, paymentStatusFilter]);
+  const filteredOrders = useMemo(
+    () => orders.filter(order => order.bucket === paymentStatusFilter),
+    [orders, paymentStatusFilter]
+  );
 
   const groupedPartners = useMemo(() => {
     const map = {};
@@ -598,7 +574,6 @@ const PartnerWiseOrderList = ({ orders, paymentStatusFilter, navigation }) => {
                         `${partner.partnerId}-${order.orderid}-${userIndex}`;
 
                       const isUserExpanded = expandedUser === userKey;
-                      const paymentPaid = isDailyMilkPaymentPaid(order);
 
                       return (
                         <Animated.View
@@ -628,14 +603,14 @@ const PartnerWiseOrderList = ({ orders, paymentStatusFilter, navigation }) => {
                               <View className="items-end">
                                 <Text
                                   className={`text-xs px-2.5 py-1 rounded-full font-medium border ${getPaymentStatusColor(
-                                    paymentPaid ? 1 : 0
+                                    order.payment_status
                                   )}`}
                                 >
-                                  {getPaymentStatusText(paymentPaid ? 1 : 0)}
+                                  {getPaymentStatusText(order.payment_status)}
                                 </Text>
 
                                 <Text className="text-sm font-bold text-gray-800 mt-2">
-                                  ₹{getActualBalanceDue(order)}
+                                  {order.balanceamount === null ? "—" : `₹${order.balanceamount}`}
                                 </Text>
 
                                 <Icon
@@ -674,28 +649,6 @@ const PartnerWiseOrderList = ({ orders, paymentStatusFilter, navigation }) => {
 
 /* ------------------------------ TAB SCREENS ------------------------------ */
 
-const PendingPaymentUsers = ({ DailyMilkAccounts, navigation }) => {
-  return (
-    <PartnerWiseOrderList
-      orders={DailyMilkAccounts || []}
-      paymentStatusFilter="pending"
-      navigation={navigation}
-    />
-  );
-};
-
-const PaidPaymentUsers = ({ DailyMilkAccounts, navigation }) => {
-  return (
-    <PartnerWiseOrderList
-      orders={DailyMilkAccounts || []}
-      paymentStatusFilter="paid"
-      navigation={navigation}
-    />
-  );
-};
-
-/* --------------------------- MAIN COMPONENT --------------------------- */
-
 const DailyMilk_AccountsManage = ({ navigation }) => {
   const [DailyMilkAccounts, setDailyMilkAccounts] = useState([]);
   const [selectedProductFilter, setSelectedProductFilter] = useState("all");
@@ -704,11 +657,10 @@ const DailyMilk_AccountsManage = ({ navigation }) => {
   const fetchDailyMilkAccounts = async () => {
     try {
       setLoading(true, "Fetching DailyMilk Users Accounts...");
-      const res = await API.GET("DailyMilkStatus/DailyMilkAccountsDashboard");
-      setDailyMilkAccounts(res.Response || []);
-      setSelectedProductFilter("all");
-      console.log("Fetched DailyMilk Accounts:", res.Response);
+      const accounts = await loadAdminMilkAccounts(API);
+      setDailyMilkAccounts(accounts);
     } catch (err) {
+      setDailyMilkAccounts([]);
       Alert.alert("Error", "Failed to fetch DailyMilk users. Please try again.");
       console.error(err);
     } finally {
@@ -718,7 +670,8 @@ const DailyMilk_AccountsManage = ({ navigation }) => {
 
   useEffect(() => {
     fetchDailyMilkAccounts();
-  }, []);
+    return navigation.addListener("focus", fetchDailyMilkAccounts);
+  }, [navigation]);
 
   const productFilters = useMemo(
     () => buildProductFilters(DailyMilkAccounts),
@@ -736,15 +689,10 @@ const DailyMilk_AccountsManage = ({ navigation }) => {
     return DailyMilkAccounts.filter((order) => getProductKey(order) === selectedProductFilter);
   }, [DailyMilkAccounts, selectedProductFilter]);
 
-  const pendingCount = productFilteredAccounts.filter(
-    (order) => !isDailyMilkPaymentPaid(order) && getActualBalanceDue(order) > 0
-  ).length;
-
-  const paidCount = productFilteredAccounts.filter(
-    (order) => isDailyMilkPaymentPaid(order)
-  ).length;
-
+  const pendingCount = productFilteredAccounts.filter(order => order.bucket === "pending").length;
+  const paidCount = productFilteredAccounts.filter(order => order.bucket === "paid").length;
   const totalCount = productFilteredAccounts.length;
+  const otherCount = totalCount - paidCount - pendingCount;
 
   return (
     <View className="flex-1 bg-white">
@@ -772,6 +720,10 @@ const DailyMilk_AccountsManage = ({ navigation }) => {
         <View className="items-center">
           <Text className="text-green-600 text-sm">Completed</Text>
           <Text className="text-lg font-bold text-green-600">{paidCount}</Text>
+        </View>
+        <View className="items-center">
+          <Text className="text-gray-600 text-sm">Other</Text>
+          <Text className="text-lg font-bold text-gray-800">{otherCount}</Text>
         </View>
       </View>
 
@@ -806,87 +758,25 @@ const DailyMilk_AccountsManage = ({ navigation }) => {
           },
         }}
       >
-        <Tab.Screen
-          name="Pending"
-          children={() => (
-            <PendingPaymentUsers
-              DailyMilkAccounts={productFilteredAccounts}
-              navigation={navigation}
-            />
-          )}
-          options={{
-            tabBarIcon: ({ color }) => (
-              <Icon name="pending-actions" size={22} color={color} />
-            ),
-            tabBarLabel: ({ color }) => (
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <Text style={{ color, fontWeight: "600" }}>Pending</Text>
-                {pendingCount > 0 && (
-                  <View
-                    style={{
-                      marginLeft: 6,
-                      paddingHorizontal: 6,
-                      paddingVertical: 2,
-                      borderRadius: 999,
-                      backgroundColor: "#ef4444",
-                    }}
-                  >
-                    <Text
-                      style={{
-                        color: "white",
-                        fontSize: 12,
-                        fontWeight: "700",
-                      }}
-                    >
-                      {pendingCount}
-                    </Text>
-                  </View>
-                )}
-              </View>
-            ),
-          }}
-        />
-
-        <Tab.Screen
-          name="Completed"
-          children={() => (
-            <PaidPaymentUsers
-              DailyMilkAccounts={productFilteredAccounts}
-              navigation={navigation}
-            />
-          )}
-          options={{
-            tabBarIcon: ({ color }) => (
-              <Icon name="check-circle" size={22} color={color} />
-            ),
-            tabBarLabel: ({ color }) => (
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <Text style={{ color, fontWeight: "600" }}>Completed</Text>
-                {paidCount > 0 && (
-                  <View
-                    style={{
-                      marginLeft: 6,
-                      paddingHorizontal: 6,
-                      paddingVertical: 2,
-                      borderRadius: 999,
-                      backgroundColor: "#10b981",
-                    }}
-                  >
-                    <Text
-                      style={{
-                        color: "white",
-                        fontSize: 12,
-                        fontWeight: "700",
-                      }}
-                    >
-                      {paidCount}
-                    </Text>
-                  </View>
-                )}
-              </View>
-            ),
-          }}
-        />
+        {[
+          ["Pending", "pending", "pending-actions"],
+          ["Completed", "paid", "check-circle"],
+          ["Other", "other", "info-outline"],
+        ].map(([label, bucket, icon]) => (
+          <Tab.Screen
+            key={bucket}
+            name={label}
+            options={{ tabBarIcon: ({ color }) => <Icon name={icon} size={22} color={color} /> }}
+          >
+            {() => (
+              <PartnerWiseOrderList
+                orders={productFilteredAccounts}
+                paymentStatusFilter={bucket}
+                navigation={navigation}
+              />
+            )}
+          </Tab.Screen>
+        ))}
       </Tab.Navigator>
     </View>
   );

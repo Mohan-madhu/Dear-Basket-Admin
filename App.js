@@ -1,10 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { StatusBar } from "expo-status-bar";
 import { StyleSheet } from "react-native";
-import {
-  NavigationContainer,
-  createNavigationContainerRef,
-} from "@react-navigation/native";
+import { NavigationContainer } from "@react-navigation/native";
+import { navigationRef } from "./App_Utils/Services/AuthNavigationService";
 import StackNavigator from "./App_Utils/StackNavigator";
 import "./global.css";
 import Toast from "react-native-toast-message";
@@ -27,8 +25,6 @@ import { LoadCartComponent } from "./App_Utils/LoadCartComponent";
 
 // Register a locale ONCE before render
 registerTranslation("en", en);
-
-const navigationRef = createNavigationContainerRef();
 
 const toErrorObject = (value, fallbackMessage = "Unknown error") => {
   if (value instanceof Error) return value;

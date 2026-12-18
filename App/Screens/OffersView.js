@@ -131,7 +131,7 @@ const ViewOffersPage = () => {
                         {offer.offertype === 'Discount' ? `${offer.offervalue}% OFF` :
                             offer.offertype === 'Free Shipping' ? 'FREE SHIPPING' :
                                 offer.offertype === 'BOGO' ? 'BUY 1 GET 1' :
-                                    `${offer.offervalue}${offer.offertype === 'Cashback' ? '$ CASHBACK' : ''}`}
+                                    '₹' + offer.offervalue + (offer.offertype === 'Cashback' ? ' CASHBACK' : '')}
                     </Text>
                 </View>
             </View>
@@ -253,15 +253,15 @@ const ViewOffersPage = () => {
                                                         {selectedOffer.offertype === 'Discount' ? `${selectedOffer.offervalue}%` :
                                                             selectedOffer.offertype === 'Free Shipping' ? 'FREE' :
                                                                 selectedOffer.offertype === 'BOGO' ? 'BUY 1 GET 1' :
-                                                                    `$${selectedOffer.offervalue}`}
+                                                                    '₹' + selectedOffer.offervalue}
                                                     </Text>
                                                 </View>
 
                                                 {selectedOffer.minordervalue > 0 && (
                                                     <View style={styles.detailRow}>
-                                                        <Feather name="dollar-sign" size={20} color="#6B7280" />
+                                                        <Feather name="shopping-bag" size={20} color="#6B7280" />
                                                         <Text style={styles.detailLabel}>Min. Order:</Text>
-                                                        <Text style={styles.detailValue}>${selectedOffer.minordervalue}</Text>
+                                                        <Text style={styles.detailValue}>₹{selectedOffer.minordervalue}</Text>
                                                     </View>
                                                 )}
 
@@ -269,7 +269,7 @@ const ViewOffersPage = () => {
                                                     <View style={styles.detailRow}>
                                                         <Feather name="award" size={20} color="#6B7280" />
                                                         <Text style={styles.detailLabel}>Max Discount:</Text>
-                                                        <Text style={styles.detailValue}>${selectedOffer.maxdiscountamount}</Text>
+                                                        <Text style={styles.detailValue}>₹{selectedOffer.maxdiscountamount}</Text>
                                                     </View>
                                                 )}
 

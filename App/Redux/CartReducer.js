@@ -244,6 +244,15 @@ export const CartSlice = createSlice({
       saveCartToStorage(state.cart);
     },
 
+    refreshGroceryVariants: (state, action) => {
+      for (const item of state.cart) {
+        if (isDearKitchenItem(item)) continue;
+        const update = action.payload[String(item.variantid).toLowerCase()];
+        if (update) Object.assign(item, update);
+      }
+      saveCartToStorage(state.cart);
+    },
+
     // New reducer to set the cart after loading from storage
     setCart: (state, action) => {
       state.cart = action.payload;
@@ -259,6 +268,7 @@ export const {
   clearCart,
   clearCartBySource,
   clearNormalCart,
+  refreshGroceryVariants,
   addToCartWithMinQuantity,
   setCartItemQuantity,
   setCart,  // Export the new action

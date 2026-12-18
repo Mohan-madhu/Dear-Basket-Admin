@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
 import {
     View,
     Text,
@@ -6,17 +6,16 @@ import {
     TouchableOpacity,
     Alert,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { loadMilkPayments, getPaymentState } from "../../App_Utils/Utils/dailyMilkBalance";
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { API } from '../../App_Utils/Services/APIService';
 import Storage from '../../App_Utils/Services/StorageService';
-import { useLoading } from '../../App_Utils/Contexts/LoadingContext';
 import { createLogger } from '../../App_Utils/Utils/logger';
 import { Ionicons } from '@expo/vector-icons';
 import { payWithRazorpay } from '../../App_Utils/Services/RazorpayService';
 
 const DailyMilkPayment = () => {
     const navigation = useNavigation();
-    const { setLoading } = useLoading();
     const log = createLogger("DailyMilkPayment");
 
     const [userData, setUserData] = useState(null);
@@ -27,30 +26,6 @@ const DailyMilkPayment = () => {
     const toAmount = (value) => {
         const amount = Number(value);
         return Number.isFinite(amount) ? amount : 0;
-    };
-
-    const getPaymentState = (item) => {
-        const bookedAmount = toAmount(item?.totalamount);
-        const receivedAmount = item?.received_fullamount !== undefined && item?.received_fullamount !== null && item?.received_fullamount !== ""
-            ? toAmount(item.received_fullamount)
-            : toAmount(item?.received_baseamount) + toAmount(item?.received_extraamount);
-        const paidAmount = toAmount(item?.paidamount);
-        const payableAmount = receivedAmount;
-        const balanceAmount = Math.max(payableAmount - paidAmount, 0);
-        const hasDue = balanceAmount > 0.009;
-        const hasReceivedMilk = payableAmount > 0.009;
-        const isPaid = hasReceivedMilk && paidAmount >= payableAmount - 0.009;
-
-        return {
-            bookedAmount,
-            payableAmount,
-            balanceAmount,
-            receivedAmount,
-            paidAmount,
-            hasDue,
-            hasReceivedMilk,
-            isPaid,
-        };
     };
 
     const formatAmount = (value) => toAmount(value).toFixed(2);
@@ -94,42 +69,27 @@ const DailyMilkPayment = () => {
         [paymentData]
     );
 
-    // Get user data
-    const getUserData = async () => {
+    const requestId = useRef(0);
+    const [loadState, setLoadState] = useState("loading");
+    const fetchPaymentData = useCallback(async () => {
+        const request = ++requestId.current;
+        setLoadState("loading");
         try {
-            const userData = await Storage.getData("DATA");
-            setUserData(userData);
-            fetchPaymentData(userData?.transid);
-            console.log("User Data:", userData);
-        } catch (error) {
-            log("Error getting user data:", error);
+            const customer = await Storage.getData("DATA");
+            const rows = await loadMilkPayments(API, customer?.transid);
+            if (request !== requestId.current) return;
+            setUserData(customer);
+            setPaymentData(rows);
+            setLoadState("ready");
+        } catch {
+            if (request === requestId.current) setLoadState("error");
         }
-    };
-
-    // Fetch payment data for the user
-    const fetchPaymentData = async (userId) => {
-        try {
-            setLoading(true, "Fetching your payment details...");
-            const response = await API.GET(`DailyMilkBooking/GetUserPaymentDetails/${userId}`);
-            console.log(`DailyMilkBooking/GetUserPaymentDetails/${userId}`)
-            log("Payment data response:", response);
-
-            if (response.Response && Array.isArray(response.Response)) {
-                setPaymentData(response.Response);
-            } else {
-                setPaymentData([]);
-            }
-        } catch (error) {
-            log("Error fetching payment data:", error);
-            Alert.alert("Error", "Failed to fetch payment details");
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        getUserData();
     }, []);
+
+    useFocusEffect(useCallback(() => {
+        fetchPaymentData();
+        return () => { requestId.current += 1; };
+    }, [fetchPaymentData]));
 
     const handlePay = async (item) => {
         const bookingId = item?.dailymilkstatusid;
@@ -150,10 +110,11 @@ const DailyMilkPayment = () => {
             });
             if (result?.verification?.success) {
                 Alert.alert("Payment successful", "Your Daily Milk balance has been updated.");
-                await fetchPaymentData(userData.transid);
+                await fetchPaymentData();
             }
         } catch (error) {
             log("Razorpay Daily Milk balance payment error:", error);
+            if (error?.stage === "verify") await fetchPaymentData();
             const title = error?.stage === "verify" ? "Payment confirmation pending" : "Payment not completed";
             Alert.alert(title, error?.message || "Please check the payment status and try again.");
         } finally {
@@ -177,7 +138,6 @@ const DailyMilkPayment = () => {
         const expanded = expandedPaymentKey === paymentKey;
         const {
             bookedAmount,
-            payableAmount,
             balanceAmount,
             receivedAmount,
             paidAmount,
@@ -195,12 +155,13 @@ const DailyMilkPayment = () => {
             item?.total_qty
         );
         const extraQuantity = firstNumber(item?.total_extra, item?.extra_quantity, item?.total_extra_quantity);
-        const receivedQuantity = firstNumber(item?.received_quantity, item?.delivered_quantity, item?.total_received_quantity);
+        const hasCancellationData = [item.cancelled_quantity, item.cancelled_qty, item.total_cancelled_quantity]
+            .some(value => value != null);
         const cancelledQuantity = firstNumber(
             item?.cancelled_quantity,
             item?.cancelled_qty,
             item?.total_cancelled_quantity,
-            Math.max(bookedQuantity + extraQuantity - receivedQuantity, 0)
+            0
         );
         const cancelledAmount = firstNumber(
             item?.cancelled_amount,
@@ -253,12 +214,12 @@ const DailyMilkPayment = () => {
                     <View className="flex-row flex-wrap mt-3">
                         <View className={`px-2 py-1 rounded-full mr-2 mb-2 ${item.booking_status === 'current booking' ? 'bg-blue-100' : 'bg-gray-100'}`}>
                             <Text className={`text-[10px] font-bold ${item.booking_status === 'current booking' ? 'text-blue-800' : 'text-gray-800'}`}>
-                                {item.booking_status}
+                                {({ 0: "Pending approval", 1: "Active", 2: "Rejected" })[item.booking_status] ?? item.booking_status}
                             </Text>
                         </View>
                         <View className="px-2 py-1 rounded-full bg-slate-100 mb-2">
                             <Text className="text-[10px] font-bold text-slate-700">
-                                Payable ₹{formatAmount(payableAmount)}
+                                Delivered ₹{formatAmount(receivedAmount)} • Paid ₹{formatAmount(paidAmount)}
                             </Text>
                         </View>
                     </View>
@@ -299,7 +260,7 @@ const DailyMilkPayment = () => {
                     </View>
 
                     <View className="flex-row justify-between">
-                        <Text className="text-gray-600">Total Quantity:</Text>
+                        <Text className="text-gray-600">Regular Quantity:</Text>
                         <Text className="font-semibold">{formatQty(bookedQuantity)} L</Text>
                     </View>
 
@@ -310,7 +271,7 @@ const DailyMilkPayment = () => {
 
                     <View className="flex-row justify-between">
                         <Text className="text-gray-600">Cancelled Quantity:</Text>
-                        <Text className="font-semibold text-red-700">{formatQty(cancelledQuantity)} L</Text>
+                        <Text className="font-semibold text-red-700">{hasCancellationData ? formatQty(cancelledQuantity) + " L" : "—"}</Text>
                     </View>
 
                     {/* Amount Details */}
@@ -327,20 +288,20 @@ const DailyMilkPayment = () => {
 
                         <View className="flex-row justify-between">
                             <Text className="text-gray-600">Cancelled Amount:</Text>
-                            <Text className="font-semibold text-red-700">- ₹{formatAmount(cancelledAmount)}</Text>
+                            <Text className="font-semibold text-red-700">{hasCancellationData ? "₹" + formatAmount(cancelledAmount) : "—"}</Text>
                         </View>
 
                         <View className="flex-row justify-between border-t border-gray-300 pt-2 mt-1">
-                            <Text className="text-lg font-bold text-gray-800">Booked Total:</Text>
+                            <Text className="text-lg font-bold text-gray-800">Scheduled total:</Text>
                             <Text className="text-lg font-bold text-green-600">
-                                ₹{formatAmount(bookedAmount)}
+                                {bookedAmount == null ? '—' : '₹' + formatAmount(bookedAmount)}
                             </Text>
                         </View>
 
                         <View className="flex-row justify-between pt-1">
-                            <Text className="text-gray-600">Payable Delivered Value:</Text>
+                            <Text className="text-gray-600">Delivered Value:</Text>
                             <Text className="font-bold text-blue-700">
-                                ₹{formatAmount(payableAmount)}
+                                ₹{formatAmount(receivedAmount)}
                             </Text>
                         </View>
 
@@ -425,7 +386,14 @@ const DailyMilkPayment = () => {
 
             {/* Content */}
             <ScrollView className="flex-1 p-4">
-                {sortedPaymentData.length > 0 ? (
+                {loadState === "loading" ? (
+                    <Text className="text-center py-10">Checking your balance…</Text>
+                ) : loadState === "error" ? (
+                    <TouchableOpacity onPress={fetchPaymentData} className="py-10">
+                        <Text className="text-center">We couldn't confirm your balance. Check again before paying.</Text>
+                        <Text className="text-center text-blue-700 font-bold mt-3">Retry</Text>
+                    </TouchableOpacity>
+                ) : sortedPaymentData.length > 0 ? (
                     sortedPaymentData.map((item, index) => renderPaymentCard(item, index))
                 ) : (
                     <View className="flex-1 justify-center items-center py-20">

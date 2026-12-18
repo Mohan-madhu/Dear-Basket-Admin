@@ -1,3 +1,4 @@
+import { variantDiscount } from "../../App_Utils/Utils/productPricing";
 import React, { useEffect, useState, useRef } from 'react';
 import {
   View,
@@ -150,18 +151,6 @@ const AddVariantCard = ({ productData, editProductData }) => {
       [name]: value,
     };
 
-    if (name === 'baseprice' || name === 'sellingprice') {
-      const base = parseFloat(updatedFormData.baseprice) || 0;
-      const selling = parseFloat(updatedFormData.sellingprice) || 0;
-
-      if (base > 0 && selling > 0) {
-        const discount = ((base - selling) / base) * 100;
-        updatedFormData.discountpercentage = Math.round(discount).toString();
-      } else {
-        updatedFormData.discountpercentage = '0';
-      }
-    }
-
     setFormData(updatedFormData);
   };
 
@@ -230,7 +219,7 @@ const AddVariantCard = ({ productData, editProductData }) => {
         packsize: variantData?.packsize,
         baseprice: variantData?.baseprice,
         sellingprice: variantData?.sellingprice,
-        discountpercentage: variantData?.discountpercentage,
+        discountpercentage: variantDiscount(variantData),
         stockquantity: variantData?.stockquantity,
         minstocklevel: variantData?.minstocklevel || 10,
         maxorderquantity: variantData?.maxorderquantity || 100,
@@ -542,7 +531,7 @@ const AddVariantCard = ({ productData, editProductData }) => {
                         <TextInput
                           placeholder="10"
                           keyboardType="numeric"
-                          value={formData.discountpercentage?.toString() || ''}
+                          value={String(variantDiscount(formData))}
                           editable={false}
                           className="border border-gray-300 bg-gray-100 rounded-lg p-3 mr-2"
                           onFocus={scrollToEnd}

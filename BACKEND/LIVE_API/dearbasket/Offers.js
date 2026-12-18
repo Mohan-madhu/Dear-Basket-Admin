@@ -8,6 +8,18 @@ const parseNumericValue = (value) => {
   return Number.isFinite(parsed) ? parsed : NaN;
 };
 
+const MAX_DECIMAL_VALUE = 99999999.99; // decimal(10, 2)
+const MAX_INT_VALUE = 2147483647; // SQL int
+
+const parseDateOnly = (value) => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    ? date
+    : null;
+};
+
 // GET all Offers
 router.get('/', async (req, res, next) => {
   try {
@@ -223,11 +235,10 @@ router.post('/', async (req, res, next) => {
     }
 
     // Validate dates
-    const startDate = new Date(startdate);
-    const endDate = new Date(enddate);
-    const currentDate = new Date();
+    const startDate = parseDateOnly(startdate);
+    const endDate = parseDateOnly(enddate);
 
-    if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+    if (!startDate || !endDate) {
       return res.status(400).json({
         message: "Invalid date format. Please provide valid start and end dates."
       });
@@ -241,26 +252,26 @@ router.post('/', async (req, res, next) => {
 
     // Validate numeric fields strictly before binding them to SQL types.
     const offerValueNumber = parseNumericValue(offervalue);
-    if (Number.isNaN(offerValueNumber) || (offerValueNumber !== null && offerValueNumber < 0)) {
+    if (offerValueNumber === null || Number.isNaN(offerValueNumber) || offerValueNumber < 0 || offerValueNumber > MAX_DECIMAL_VALUE) {
       return res.status(400).json({ message: "Offer value must be a valid non-negative number." });
     }
     if (offertype === 'Discount' && offerValueNumber !== null && offerValueNumber > 100) {
       return res.status(400).json({ message: "Discount offer value must be between 0 and 100." });
     }
     const minOrderValueNumber = parseNumericValue(minordervalue);
-    if (Number.isNaN(minOrderValueNumber) || (minOrderValueNumber !== null && minOrderValueNumber < 0)) {
+    if (Number.isNaN(minOrderValueNumber) || (minOrderValueNumber !== null && (minOrderValueNumber < 0 || minOrderValueNumber > MAX_DECIMAL_VALUE))) {
       return res.status(400).json({ message: "Minimum order value must be a valid non-negative number." });
     }
     const maxDiscountNumber = parseNumericValue(maxdiscountamount);
-    if (Number.isNaN(maxDiscountNumber) || (maxDiscountNumber !== null && maxDiscountNumber < 0)) {
+    if (Number.isNaN(maxDiscountNumber) || (maxDiscountNumber !== null && (maxDiscountNumber < 0 || maxDiscountNumber > MAX_DECIMAL_VALUE))) {
       return res.status(400).json({ message: "Maximum discount amount must be a valid non-negative number." });
     }
     const usageLimitNumber = parseNumericValue(usagelimit);
-    if (Number.isNaN(usageLimitNumber) || (usageLimitNumber !== null && (!Number.isInteger(usageLimitNumber) || usageLimitNumber < 1))) {
+    if (Number.isNaN(usageLimitNumber) || (usageLimitNumber !== null && (!Number.isInteger(usageLimitNumber) || usageLimitNumber < 1 || usageLimitNumber > MAX_INT_VALUE))) {
       return res.status(400).json({ message: "Usage limit must be a valid positive integer." });
     }
     const usageCountNumber = parseNumericValue(usagecount);
-    if (Number.isNaN(usageCountNumber) || (usageCountNumber !== null && (!Number.isInteger(usageCountNumber) || usageCountNumber < 0))) {
+    if (Number.isNaN(usageCountNumber) || (usageCountNumber !== null && (!Number.isInteger(usageCountNumber) || usageCountNumber < 0 || usageCountNumber > MAX_INT_VALUE))) {
       return res.status(400).json({ message: "Usage count must be a valid non-negative integer." });
     }
     if (usageLimitNumber !== null && usageCountNumber !== null && usageCountNumber > usageLimitNumber) {
@@ -369,10 +380,14 @@ router.put('/', async (req, res, next) => {
         return res.status(404).json({ message: 'Offer not found.' });
       }
 
-      const currentStart = req.body.startdate ? new Date(req.body.startdate) : currentRecord.recordset[0].startdate;
-      const currentEnd = req.body.enddate ? new Date(req.body.enddate) : currentRecord.recordset[0].enddate;
+      const currentStart = req.body.startdate
+        ? parseDateOnly(req.body.startdate)
+        : currentRecord.recordset[0].startdate;
+      const currentEnd = req.body.enddate
+        ? parseDateOnly(req.body.enddate)
+        : currentRecord.recordset[0].enddate;
 
-      if (isNaN(currentStart.getTime()) || isNaN(currentEnd.getTime())) {
+      if (!currentStart || !currentEnd || isNaN(currentStart.getTime()) || isNaN(currentEnd.getTime())) {
         return res.status(400).json({
           message: "Invalid date format."
         });
@@ -387,15 +402,32 @@ router.put('/', async (req, res, next) => {
 
     // Validate numeric fields if being updated
     if (req.body.offervalue !== undefined && req.body.offervalue !== null) {
-      if (isNaN(parseFloat(req.body.offervalue)) || req.body.offervalue < 0) {
+      const value = parseNumericValue(req.body.offervalue);
+      if (Number.isNaN(value) || value < 0 || value > MAX_DECIMAL_VALUE) {
         return res.status(400).json({
           message: "Offer value must be a valid non-negative number."
         });
       }
+      if (req.body.offertype === 'Discount' && value > 100) {
+        return res.status(400).json({ message: "Discount offer value must be between 0 and 100." });
+      }
+    }
+
+    for (const [field, label] of [
+      ['minordervalue', 'Minimum order value'],
+      ['maxdiscountamount', 'Maximum discount amount']
+    ]) {
+      if (req.body[field] !== undefined && req.body[field] !== null) {
+        const value = parseNumericValue(req.body[field]);
+        if (Number.isNaN(value) || value < 0 || value > MAX_DECIMAL_VALUE) {
+          return res.status(400).json({ message: `${label} must be a valid non-negative number.` });
+        }
+      }
     }
 
     if (req.body.usagelimit !== undefined && req.body.usagelimit !== null) {
-      if (isNaN(parseInt(req.body.usagelimit)) || req.body.usagelimit < 1) {
+      const value = parseNumericValue(req.body.usagelimit);
+      if (Number.isNaN(value) || !Number.isInteger(value) || value < 1 || value > MAX_INT_VALUE) {
         return res.status(400).json({
           message: "Usage limit must be a valid positive integer."
         });

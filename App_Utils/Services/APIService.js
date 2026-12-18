@@ -10,6 +10,23 @@ const BASE_HEADERS = {
   Accept: "application/json",
 };
 const AUTH_TOKEN_KEY = "ACCESS_TOKEN";
+const SAFE_READ_RETRY_ATTEMPTS = 2;
+const RETRY_DELAYS_MS = [350, 900];
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// A request which may have reached the server must never be replayed for a
+// mutation.  Only idempotent reads are eligible for transport recovery.
+const isRecoverableTransportError = (error) => {
+  const status = Number(error?.status || error?.response?.status);
+  if (status === 408 || status === 429 || status >= 500) return true;
+  return !status && /network|fetch|timed out|timeout|abort|offline|connect/i.test(
+    String(error?.message || error || "")
+  );
+};
+
+export const isRecoverableRequestError = (error) =>
+  Boolean(error?.recoverable || error?.retryable);
 
 const readAccessToken = async () => {
   const raw = await AsyncStorage.getItem(AUTH_TOKEN_KEY);
@@ -185,12 +202,24 @@ export const clearApiGetCache = async () => {
 };
 
 const fetchWithTimeout = async (url, options, timeout = 60000) => {
-  const timeoutPromise = new Promise((_, reject) =>
-    setTimeout(() => reject(new Error("Request timed out")), timeout)
-  );
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const requestOptions = {
+    ...options,
+    headers: { ...(options?.headers || {}) },
+    ...(controller ? { signal: controller.signal } : {}),
+  };
+  let timer;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      controller?.abort();
+      const error = new Error("Request timed out");
+      error.code = "ETIMEDOUT";
+      reject(error);
+    }, timeout);
+  });
 
   try {
-    const response = await Promise.race([fetch(url, options), timeoutPromise]);
+    const response = await Promise.race([fetch(url, requestOptions), timeoutPromise]);
     const raw = await response.text();
     const contentType = response.headers?.get?.("content-type") || "";
     const isJsonLike =
@@ -223,12 +252,14 @@ const fetchWithTimeout = async (url, options, timeout = 60000) => {
       if (response.status === 401) {
         await AsyncStorage.removeItem(AUTH_TOKEN_KEY);
       }
-      throw new Error(
+      const error = new Error(
         data.Message ||
           data.message ||
           data.error ||
           `API Error (${response.status}) for ${options?.method || "GET"} ${url}`
       );
+      error.status = response.status;
+      throw error;
     }
 
     return data;
@@ -238,7 +269,17 @@ const fetchWithTimeout = async (url, options, timeout = 60000) => {
       url,
       message: error?.message || "Unknown error",
     });
-    throw new Error(getUserFacingErrorMessage(error));
+    const mutationUncertain = method !== "GET" && isRecoverableTransportError(error);
+    const safeError = new Error(
+      mutationUncertain
+        ? "Connection lost while saving. Refresh to verify the result before trying again."
+        : getUserFacingErrorMessage(error)
+    );
+    safeError.status = error?.status;
+    safeError.recoverable = isRecoverableTransportError(error);
+    throw safeError;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 };
 
@@ -254,7 +295,18 @@ const apiRequest = async (endpoint, method = "GET", body = null) => {
     // Never log request options: POST bodies can contain passwords, tokens,
     // addresses, or payment data.
     if (__DEV__) console.log("Endpoint : ", `${BASE_URL}/${endpoint}`, method);
-    return await fetchWithTimeout(`${BASE_URL}/${endpoint}`, options, 15000);
+    const attempts = method === "GET" ? SAFE_READ_RETRY_ATTEMPTS + 1 : 1;
+    let lastError;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      try {
+        return await fetchWithTimeout(`${BASE_URL}/${endpoint}`, options, 15000);
+      } catch (error) {
+        lastError = error;
+        if (attempt >= attempts - 1 || !isRecoverableTransportError(error)) break;
+        await wait(RETRY_DELAYS_MS[attempt] || RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1]);
+      }
+    }
+    throw lastError;
 
   } catch (error) {
     console.log("API request details:", {
@@ -262,7 +314,15 @@ const apiRequest = async (endpoint, method = "GET", body = null) => {
       endpoint,
       message: error?.message || "Unknown error",
     });
-    throw new Error(getUserFacingErrorMessage(error));
+    const safeError = new Error(getUserFacingErrorMessage(error));
+    Object.assign(safeError, {
+      status: error?.status,
+      recoverable: Boolean(error?.recoverable),
+      // Consumers may offer a Retry button for reads. Mutations intentionally
+      // expose no retry callback because the server may already have applied it.
+      mutationUncertain,
+    });
+    throw safeError;
   }
 };
 
@@ -324,14 +384,36 @@ const kitchenApiRequest = async (endpoint, method = "GET", body = null) => {
 
   try {
     //console.log("DearKitchen Endpoint : ", `${DEAR_KITCHEN_BASE_URL}/${endpoint}`, options);
-    return await fetchWithTimeout(`${DEAR_KITCHEN_BASE_URL}/${endpoint}`, options, 15000);
+    const attempts = method === "GET" ? SAFE_READ_RETRY_ATTEMPTS + 1 : 1;
+    let lastError;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      try {
+        return await fetchWithTimeout(`${DEAR_KITCHEN_BASE_URL}/${endpoint}`, options, 15000);
+      } catch (error) {
+        lastError = error;
+        if (attempt >= attempts - 1 || !isRecoverableTransportError(error)) break;
+        await wait(RETRY_DELAYS_MS[attempt] || RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1]);
+      }
+    }
+    throw lastError;
   } catch (error) {
     console.log("DearKitchen API request details:", {
       method,
       endpoint,
       message: error?.message || "Unknown error",
     });
-    throw new Error(getUserFacingErrorMessage(error));
+    const mutationUncertain = method !== "GET" && isRecoverableTransportError(error);
+    const safeError = new Error(
+      mutationUncertain
+        ? "Connection lost while saving. Refresh to verify the result before trying again."
+        : getUserFacingErrorMessage(error)
+    );
+    Object.assign(safeError, {
+      status: error?.status,
+      recoverable: Boolean(error?.recoverable),
+      mutationUncertain,
+    });
+    throw safeError;
   }
 };
 
@@ -373,7 +455,14 @@ const uploadFile = async (endpoint, file, extraData = {}) => {
     return result;
   } catch (error) {
     console.log("File upload failed:", error?.message || error);
-    throw new Error(getUserFacingErrorMessage(error, "File upload failed. Please try again."));
+    const safeError = new Error(
+      isRecoverableTransportError(error)
+        ? "Connection lost while uploading. Refresh to verify the upload before trying again."
+        : getUserFacingErrorMessage(error, "File upload failed. Please try again.")
+    );
+    safeError.status = error?.status;
+    safeError.mutationUncertain = isRecoverableTransportError(error);
+    throw safeError;
   }
 };
 

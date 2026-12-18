@@ -4,6 +4,21 @@ const { pool, poolConnect, sql } = require('../../config/db_dearbasket');
 
 const SERVER_DELIVERY_CHARGE = Number(process.env.ORDER_DELIVERY_CHARGE || 20);
 const SERVER_TAX_PERCENTAGE = Number(process.env.ORDER_TAX_PERCENTAGE || 0);
+const getServerDeliveryCharge = (isdailymilkuser) =>
+  Number(isdailymilkuser) === 1 ? 0 : SERVER_DELIVERY_CHARGE;
+const getServerTax = (itemTotal) => itemTotal * (SERVER_TAX_PERCENTAGE / 100);
+const hasActiveApprovedDailyMilk = async (userid) => {
+  const result = await pool.request()
+    .input('userid', sql.VarChar(sql.MAX), String(userid))
+    .query(`SELECT TOP 1 1 AS active
+      FROM dbo.tbl_dailymilkbooking b
+      INNER JOIN dbo.tbl_dailymilkregistration r ON r.transid = b.dailymilkregistrationid
+      WHERE (b.userid = @userid OR b.rcu = @userid)
+        AND b.bookingstartdate <= CONVERT(date, GETDATE())
+        AND b.bookingenddate >= CONVERT(date, GETDATE())
+        AND ISNULL(r.status, 0) = 1;`);
+  return Boolean(result.recordset?.[0]);
+};
 const isAdminRequest = (req) => String(req.auth?.role || '').toUpperCase() === 'ADMIN';
 
 const ensureOrderOwner = (req, userid) =>
@@ -599,6 +614,44 @@ router.get('/pending_orders_with_dailymilk', async (req, res, next) => {
   }
 });
 
+// Partner landing endpoint.  Keep the customer/order set scoped at the API
+// boundary; the client should never receive the broad pending-order result.
+router.get('/pending_orders_with_dailymilk/partner/:partnerid', async (req, res, next) => {
+  try {
+    const partnerid = String(req.params.partnerid || '').trim();
+    if (!partnerid) return res.status(400).json({ message: 'Partner ID is required.' });
+
+    await poolConnect;
+    const request = pool.request();
+    const [dailyMilkResult, ordersResult] = await Promise.all([
+      request.query("SELECT * FROM fn_get_today_dailymilk_deliveries()"),
+      request.execute('sp_get_all_orders'),
+    ]);
+    const combined = [
+      ...(dailyMilkResult.recordset || []),
+      ...(ordersResult.recordset || []),
+    ];
+
+    const scoped = combined.filter((order) => {
+      const outBy = order?.orderoutofdeliveryby ?? order?.outofdeliveryby ?? null;
+      const isOpenFastOrder = Number(order?.isdailymilkuser) === 0 &&
+        (outBy === null || outBy === undefined || outBy === '');
+      const isAssigned = String(order?.mappedpartnerid || '') === partnerid ||
+        String(order?.orderoutofdeliveryby || '') === partnerid ||
+        String(order?.outofdeliveryby || '') === partnerid;
+
+      return Number(order?.ordercancelled) !== 1 &&
+        Number(order?.orderdelivered) !== 1 &&
+        Number(order?.orderpacked) === 1 &&
+        (isOpenFastOrder || isAssigned);
+    });
+
+    res.json({ Response: scoped });
+  } catch (err) {
+    next(err);
+  }
+});
+
 
 router.post('/get_orderid_partner_date', async (req, res, next) => {
   try {
@@ -1098,6 +1151,19 @@ router.post('/', async (req, res, next) => {
       `);
     const customer = customerResult.recordset?.[0];
     if (!customer) return res.status(404).json({ message: 'Authenticated customer account not found.' });
+    if (Number(isdailymilkuser) === 1 && !(await hasActiveApprovedDailyMilk(requestedUserId))) {
+      return res.status(400).json({ message: 'With Daily Milk requires an active approved Daily Milk booking.' });
+    }
+
+    // Checkout values describe this delivery and must win over the profile.
+    // The profile is only a fallback for fields the checkout did not provide.
+    const hasValue = (value) => value !== null && value !== undefined && String(value).trim() !== '';
+    const checkoutAddress = hasValue(deliveryaddress) ? deliveryaddress : customer.deliveryaddress;
+    const checkoutCity = hasValue(deliverycity) ? deliverycity : customer.deliverycity;
+    const checkoutState = hasValue(deliverystate) ? deliverystate : customer.deliverystate;
+    const checkoutPincode = hasValue(deliverypincode) ? deliverypincode : customer.deliverypincode;
+    const checkoutLatitude = hasValue(latitude) ? latitude : customer.latitude;
+    const checkoutLongitude = hasValue(longitude) ? longitude : customer.longitude;
 
     let requestedOrderLines;
     try {
@@ -1141,8 +1207,23 @@ router.post('/', async (req, res, next) => {
       (total, line) => total + pricesByVariant.get(line.variantid.toLowerCase()) * line.quantity,
       0
     );
-    const serverDeliveryCharge = SERVER_DELIVERY_CHARGE;
-    const serverTax = serverItemTotal * (SERVER_TAX_PERCENTAGE / 100);
+    const hasAddress = [checkoutAddress, checkoutCity, checkoutState, checkoutPincode]
+      .every((value) => hasValue(value));
+    if (!hasAddress || !/^\d{4,10}$/.test(String(checkoutPincode).trim())) {
+      return res.status(400).json({ message: 'A complete, valid checkout address is required.' });
+    }
+    for (const [label, value, min, max] of [
+      ['latitude', checkoutLatitude, -90, 90],
+      ['longitude', checkoutLongitude, -180, 180],
+    ]) {
+      if (!hasValue(value)) continue;
+      const numericValue = Number(value);
+      if (!Number.isFinite(numericValue) || numericValue < min || numericValue > max) {
+        return res.status(400).json({ message: `${label} must be a valid coordinate.` });
+      }
+    }
+    const serverDeliveryCharge = getServerDeliveryCharge(isdailymilkuser);
+    const serverTax = getServerTax(serverItemTotal);
 
     const result = await pool.request()
       .input('productorderid', sql.VarChar(sql.MAX), productorderid)
@@ -1153,12 +1234,12 @@ router.post('/', async (req, res, next) => {
       .input('itemtotal', sql.Float, serverItemTotal)
       .input('deliverycharge', sql.Float, serverDeliveryCharge)
       .input('tax', sql.Float, serverTax)
-      .input('deliveryaddress', sql.VarChar(sql.MAX), customer.deliveryaddress || null)
-      .input('deliverycity', sql.VarChar(sql.MAX), customer.deliverycity || null)
-      .input('deliverystate', sql.VarChar(sql.MAX), customer.deliverystate || null)
-      .input('deliverypincode', sql.VarChar(sql.MAX), customer.deliverypincode || null)
-      .input('latitude', sql.VarChar(sql.MAX), customer.latitude || null)
-      .input('longitude', sql.VarChar(sql.MAX), customer.longitude || null)
+       .input('deliveryaddress', sql.VarChar(sql.MAX), checkoutAddress || null)
+       .input('deliverycity', sql.VarChar(sql.MAX), checkoutCity || null)
+       .input('deliverystate', sql.VarChar(sql.MAX), checkoutState || null)
+       .input('deliverypincode', sql.VarChar(sql.MAX), checkoutPincode || null)
+       .input('latitude', sql.VarChar(sql.MAX), checkoutLatitude || null)
+       .input('longitude', sql.VarChar(sql.MAX), checkoutLongitude || null)
       .input('orderstatus', sql.VarChar(sql.MAX), 'Order Placed')
       .input('orderplaced', sql.Int, orderplaced || 1)
       .input('orderplacedby', sql.VarChar(sql.MAX), orderplacedby || null)

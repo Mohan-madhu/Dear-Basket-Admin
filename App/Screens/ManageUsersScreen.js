@@ -26,6 +26,7 @@ import { DEAR_BASKET_QR_LOGO_DATA_URI } from "../../App_Utils/Assets/dearBasketQ
 
 const Tab = createMaterialTopTabNavigator();
 const ROLES = ["ADMIN", "PARTNER", "KITCHENPARTNER", "USER"];
+const PASSWORD_MIN_LENGTH = 6;
 const ROLE_LABELS = {
   ADMIN: "Admin",
   PARTNER: "Delivery Partner",
@@ -46,6 +47,7 @@ const emptyForm = {
   usertype: "USER",
   status: 1,
   password: "",
+  confirmPassword: "",
 };
 
 const normalize = (value) => value === null || value === undefined ? "" : String(value);
@@ -162,8 +164,13 @@ const PasswordField = ({ label, value, onChangeText, placeholder }) => {
           onChangeText={onChangeText}
           placeholder={placeholder || "Enter password"}
           placeholderTextColor="#9CA3AF"
-          secureTextEntry={!visible}
-          className="flex-1 text-sm text-gray-900"
+           secureTextEntry={!visible}
+           autoComplete="new-password"
+           textContentType="newPassword"
+           autoCapitalize="none"
+           autoCorrect={false}
+           importantForAutofill="no"
+           className="flex-1 text-sm text-gray-900"
         />
         <TouchableOpacity onPress={() => setVisible((current) => !current)} className="pl-3 py-2">
           <Icon name={visible ? "visibility-off" : "visibility"} size={19} color="#6B7280" />
@@ -185,11 +192,9 @@ const UserCard = ({
   onPrintQr,
   qrExporting = false,
 }) => {
-  const [passwordVisible, setPasswordVisible] = useState(false);
   const image = profileUri(user?.profile);
   const active = Number(user?.status) === 1;
   const isCurrentAdmin = String(user?.transid) === String(currentAdminId);
-  const password = normalize(user?.password);
 
   return (
     <View className="bg-white border border-gray-200 rounded-xl p-4 mb-3">
@@ -225,19 +230,10 @@ const UserCard = ({
           </View>
 
           <View className="mt-2">
-            <Text className="text-xs text-gray-700">Mobile: {user?.mobile || "N/A"}</Text>
-            <Text className="text-xs text-gray-600 mt-1">Username: {user?.username || user?.mobile || "N/A"}</Text>
-            <View className="flex-row items-center mt-1">
-              <Text className="text-xs text-gray-600 flex-1">
-                Password: {password ? (passwordVisible ? password : "••••••••") : "Not available"}
-              </Text>
-              {password ? (
-                <TouchableOpacity onPress={() => setPasswordVisible((current) => !current)} className="px-2 py-1">
-                  <Icon name={passwordVisible ? "visibility-off" : "visibility"} size={16} color="#2563EB" />
-                </TouchableOpacity>
-              ) : null}
-            </View>
-            <Text className="text-xs text-gray-600 mt-1">DOB: {formatDate(user?.dob)}</Text>
+             <Text className="text-xs text-gray-700">Mobile: {user?.mobile || "N/A"}</Text>
+             <Text className="text-xs text-gray-600 mt-1">Username: {user?.username || user?.mobile || "N/A"}</Text>
+             <Text className="text-xs text-gray-500 mt-1">Password: Not displayed</Text>
+             <Text className="text-xs text-gray-600 mt-1">DOB: {formatDate(user?.dob)}</Text>
             <Text className="text-xs text-gray-600 mt-1" numberOfLines={2}>Address: {user?.address || "Not provided"}</Text>
           </View>
         </View>
@@ -396,7 +392,10 @@ export default function ManageUsersScreen() {
         response = await API.GET("User");
       }
       const nextUsers = Array.isArray(response?.Response) ? response.Response : [];
-      setUsers(nextUsers.filter((user) => !isDeletedAccount(user)));
+      // Do not retain credentials even if an older/deployed endpoint still sends them.
+      setUsers(nextUsers
+        .map(({ password, passwordhash, password_hash, ...user }) => user)
+        .filter((user) => !isDeletedAccount(user)));
     } catch (error) {
       console.error("Fetch users failed:", error);
       Alert.alert("Error", getUserFacingErrorMessage(error, "Failed to fetch users"));
@@ -794,7 +793,11 @@ export default function ManageUsersScreen() {
       profile: normalize(user?.profile),
       usertype: String(user?.usertype || "USER").toUpperCase(),
       status: Number(user?.status) === 1 ? 1 : 0,
-      password: normalize(user?.password),
+      // Never populate an editable password from account data. Apart from
+      // being safer, this prevents the OS/password manager from treating an
+      // edit form as a request to change a saved credential.
+      password: "",
+      confirmPassword: "",
     });
     setEditorVisible(true);
   };
@@ -843,7 +846,12 @@ export default function ManageUsersScreen() {
     if (!editing && !/^\d{10}$/.test(form.mobile.trim())) return "Mobile must contain 10 digits.";
     if (!editing && !form.username.trim()) return "Username is required.";
     if (!isValidDob(form.dob)) return "DOB must be a real date in YYYY-MM-DD format and cannot be in the future.";
-    if (!editing && !form.password.trim()) return "Password is required when creating an account.";
+    const password = form.password;
+    const confirmPassword = form.confirmPassword;
+    if (!editing && !password.trim()) return "Password is required when creating an account.";
+    if (password && password.trim().length < PASSWORD_MIN_LENGTH) return `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
+    if (password && !confirmPassword.trim()) return "Please confirm your password.";
+    if (password && password !== confirmPassword) return "Passwords do not match.";
     return null;
   };
 
@@ -871,14 +879,14 @@ export default function ManageUsersScreen() {
           ...common,
           transid: form.transid,
           luu: actor?.transid || actor?.name || "ADMIN",
-          ...(form.password.trim() ? { password: form.password.trim() } : {}),
+          ...(form.password ? { password: form.password } : {}),
         };
         const response = await API.PUT("User/admin/accounts", payload);
         assertAccountResponse(response, "Unable to update this account.");
       } else {
         const response = await API.POST("UserSignUp", {
           ...common,
-          password: form.password.trim(),
+           password: form.password,
           rcu: actor?.transid || actor?.name || "ADMIN",
         });
         assertAccountResponse(response, "Unable to create this account.");
@@ -907,7 +915,18 @@ export default function ManageUsersScreen() {
           onPress: async () => {
             try {
               setLoading(true, "Updating account status...");
-              const payload = { ...user, transid: user.transid, status: nextStatus, luu: currentAdminId || "ADMIN" };
+              const payload = {
+                transid: user.transid,
+                fullname: user.name,
+                mobile: user.mobile,
+                username: user.username || user.mobile,
+                dob: user.dob,
+                address: user.address,
+                profile: user.profile,
+                usertype: user.usertype,
+                status: nextStatus,
+                luu: currentAdminId || "ADMIN",
+              };
               const response = await API.PUT("User/admin/accounts", payload);
               assertAccountResponse(response, "Unable to update account status.");
               await fetchUsers();
@@ -1049,7 +1068,13 @@ export default function ManageUsersScreen() {
                 label={editing ? "Password" : "Password"}
                 value={form.password}
                 onChangeText={(value) => setField("password", value)}
-                placeholder={editing ? "View or change login password" : "Enter password"}
+                 placeholder={editing ? "Leave blank to keep current password" : "Enter password"}
+              />
+              <PasswordField
+                label="Confirm Password"
+                value={form.confirmPassword}
+                onChangeText={(value) => setField("confirmPassword", value)}
+                placeholder="Re-enter password"
               />
 
               <Text className="text-xs font-bold text-gray-700 mb-1.5">Account Role</Text>

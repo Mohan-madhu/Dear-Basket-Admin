@@ -23,12 +23,30 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 
 const { width } = Dimensions.get('window');
+const MAX_DECIMAL_VALUE = 99999999.99; // SQL decimal(10, 2)
+const MAX_INT_VALUE = 2147483647; // SQL int
 
-const formatLocalDate = (date) => {
+const isValidDate = (date) => date instanceof Date && Number.isFinite(date.getTime());
+
+// Date pickers return a Date in the device timezone.  Offers are date-only
+// values, so use the picker calendar fields rather than serialising the Date
+// (which can move the date across midnight in another timezone).
+const formatDateOnly = (date) => {
+    if (!isValidDate(date)) return null;
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
+};
+
+const formatISTDate = (date) => {
+    if (!isValidDate(date)) return 'Invalid date';
+    // Noon UTC prevents the selected calendar day being shifted while the
+    // display is explicitly rendered in IST, regardless of device timezone.
+    const noonUtc = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12));
+    return new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata', year: 'numeric', month: 'short', day: 'numeric'
+    }).format(noonUtc);
 };
 
 const parseNumericInput = (value) => {
@@ -85,7 +103,11 @@ const OfferCreationPage = () => {
             Toaster.errortop("Offer value is required");
             return false;
         }
-        if (offerType === 'Discount' && (numericOfferValue < 0 || numericOfferValue > 100)) {
+        if (numericOfferValue < 0 || numericOfferValue > MAX_DECIMAL_VALUE) {
+            Toaster.errortop("Offer value must be between 0 and 99,999,999.99");
+            return false;
+        }
+        if (offerType === 'Discount' && numericOfferValue > 100) {
             Toaster.errortop("Discount must be between 0 and 100");
             return false;
         }
@@ -95,22 +117,32 @@ const OfferCreationPage = () => {
         }
         for (const [value, label] of [[minOrderValue, "Minimum order value"], [maxDiscount, "Maximum discount amount"]]) {
             const parsed = parseNumericInput(value);
-            if (Number.isNaN(parsed) || (parsed !== null && parsed < 0)) {
+            if (Number.isNaN(parsed) || (parsed !== null && (parsed < 0 || parsed > MAX_DECIMAL_VALUE))) {
                 Toaster.errortop(`${label} must be a valid non-negative number`);
                 return false;
             }
         }
         const numericUsageLimit = parseNumericInput(usageLimit);
-        if (Number.isNaN(numericUsageLimit) || (numericUsageLimit !== null && (!Number.isInteger(numericUsageLimit) || numericUsageLimit < 1))) {
+        if (Number.isNaN(numericUsageLimit) || (numericUsageLimit !== null && (!Number.isInteger(numericUsageLimit) || numericUsageLimit < 1 || numericUsageLimit > MAX_INT_VALUE))) {
             Toaster.errortop("Usage limit must be a valid positive integer");
             return false;
         }
         const numericUsageCount = parseNumericInput(usageCount);
-        if (Number.isNaN(numericUsageCount) || (numericUsageCount !== null && (!Number.isInteger(numericUsageCount) || numericUsageCount < 0))) {
+        if (Number.isNaN(numericUsageCount) || (numericUsageCount !== null && (!Number.isInteger(numericUsageCount) || numericUsageCount < 0 || numericUsageCount > MAX_INT_VALUE))) {
             Toaster.errortop("Usage count must be a valid non-negative integer");
             return false;
         }
-        if (formatLocalDate(endDate) <= formatLocalDate(startDate)) {
+        if (numericUsageLimit !== null && numericUsageCount !== null && numericUsageCount > numericUsageLimit) {
+            Toaster.errortop("Usage count cannot exceed usage limit");
+            return false;
+        }
+        const startDateOnly = formatDateOnly(startDate);
+        const endDateOnly = formatDateOnly(endDate);
+        if (!startDateOnly || !endDateOnly) {
+            Toaster.errortop("Please select valid start and end dates");
+            return false;
+        }
+        if (endDateOnly <= startDateOnly) {
             Toaster.errortop("End date must be after start date");
             return false;
         }
@@ -118,11 +150,7 @@ const OfferCreationPage = () => {
     };
 
     const formatDate = (date) => {
-        return date.toLocaleDateString('en', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric'
-        });
+        return formatISTDate(date);
     };
 
     const handleSubmit = async () => {
@@ -139,8 +167,8 @@ const OfferCreationPage = () => {
             offervalue: parseNumericInput(offerValue),
             minordervalue: parseNumericInput(minOrderValue) ?? 0,
             maxdiscountamount: parseNumericInput(maxDiscount) ?? 0,
-            startdate: formatLocalDate(startDate),
-            enddate: formatLocalDate(endDate),
+            startdate: formatDateOnly(startDate),
+            enddate: formatDateOnly(endDate),
             isactive: isActive,
             usagelimit: parseNumericInput(usageLimit),
             usagecount: parseNumericInput(usageCount) ?? 0,

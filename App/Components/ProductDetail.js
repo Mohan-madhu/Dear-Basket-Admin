@@ -36,8 +36,10 @@ const AnimatedView = Animated.createAnimatedComponent(View);
 const AnimatedTouchableOpacity = Animated.createAnimatedComponent(TouchableOpacity);
 
 function calcMrp(price, discount) {
-  if (!discount || discount <= 0) return price;
-  return Math.round((price * 100) / (100 - discount));
+  const numericPrice = Number(price || 0);
+  const numericDiscount = Number(discount || 0);
+  if (!numericDiscount || numericDiscount <= 0) return numericPrice;
+  return Math.round((numericPrice * 10000) / (100 - numericDiscount)) / 100;
 }
 
 export default function ProductDetail({ 
@@ -572,7 +574,7 @@ export default function ProductDetail({
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
                   <View>
                     <Text style={{ fontSize: 36, fontWeight: 'bold', color: '#047857', marginBottom: 8 }}>
-                      ₹{product.price}
+                       ₹{Number(product.price || 0).toFixed(2)}
                     </Text>
                     {product.discount > 0 && (
                       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -582,10 +584,10 @@ export default function ProductDetail({
                           textDecorationLine: 'line-through',
                           marginRight: 12
                         }}>
-                          ₹{mrp}
+                           ₹{Number(mrp).toFixed(2)}
                         </Text>
                         <Text style={{ fontSize: 18, color: '#059669', fontWeight: 'bold' }}>
-                          Save ₹{mrp - product.price}
+                           Save ₹{(mrp - Number(product.price || 0)).toFixed(2)}
                         </Text>
                       </View>
                     )}

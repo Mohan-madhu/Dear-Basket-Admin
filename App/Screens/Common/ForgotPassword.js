@@ -1,39 +1,23 @@
-import React, { useRef, useState } from "react";
+import React from "react";
 import {
   Alert,
-  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 
 const ForgotPasswordScreen = ({ navigation, route }) => {
-  const [mobile, setMobile] = useState("");
-  const mobileRef = useRef(null);
   const source = route?.params?.source || "Dear Basket";
 
-  const handleMobileChange = (value) => {
-    const digitsOnly = value.replace(/[^0-9]/g, "");
-    if (digitsOnly.length <= 10) setMobile(digitsOnly);
-  };
-
   const submitRequest = () => {
-    Keyboard.dismiss();
-    if (mobile.length !== 10) {
-      Alert.alert("Error", "Please enter a valid 10-digit mobile number");
-      setTimeout(() => mobileRef.current?.focus(), 0);
-      return;
-    }
-
     Alert.alert(
-      "Password Reset",
-      `Please contact the Dear Basket admin/support team to reset the password for ${mobile}.`,
-      [{ text: "OK", onPress: () => navigation.goBack() }]
+      "Password reset unavailable",
+      "Self-service password reset is not available yet. Please contact the Dear Basket admin/support team for a verified reset. No account details were submitted.",
+      [{ text: "OK" }]
     );
   };
 
@@ -68,30 +52,13 @@ const ForgotPasswordScreen = ({ navigation, route }) => {
         </View>
 
         <View className="bg-white rounded-3xl p-5 border border-gray-200 shadow shadow-black/10">
-          <Text className="text-lg font-extrabold text-gray-900 mb-1">Enter mobile number</Text>
+          <Text className="text-lg font-extrabold text-gray-900 mb-1">Need help signing in?</Text>
           <Text className="text-xs text-gray-500 mb-5">
-            We will use this number to identify your Dear Basket account.
+            Password resets require support verification. This app cannot accept a reset request or collect account details until the secure reset service is available.
           </Text>
 
-          <View className="flex-row items-center bg-gray-100 border border-gray-200 px-3 py-3 rounded-2xl mb-5">
-            <Ionicons name="call-outline" size={20} color="#6b7280" />
-            <TextInput
-              ref={mobileRef}
-              value={mobile}
-              onChangeText={handleMobileChange}
-              placeholder="Mobile number"
-              placeholderTextColor="#6b7280"
-              keyboardType="phone-pad"
-              maxLength={10}
-              className="ml-3 flex-1 text-gray-900"
-              returnKeyType="done"
-              onSubmitEditing={submitRequest}
-            />
-            {mobile ? <Text className="text-xs text-gray-500">{mobile.length}/10</Text> : null}
-          </View>
-
           <TouchableOpacity onPress={submitRequest} className="bg-blue-600 py-4 rounded-2xl">
-            <Text className="text-white text-center text-base font-extrabold">Request Reset</Text>
+            <Text className="text-white text-center text-base font-extrabold">Password Reset Help</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>

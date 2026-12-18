@@ -15,6 +15,16 @@ import Storage from "../../../App_Utils/Services/StorageService";
 
 const { width, height } = Dimensions.get("window");
 
+const clearAuthStorage = async () => {
+  await Promise.all([
+    Storage.removeData("USER"),
+    Storage.removeData("USERID"),
+    Storage.removeData("ROLE"),
+    Storage.removeData("DATA"),
+    Storage.removeData("ACCESS_TOKEN"),
+  ]);
+};
+
 const emojiData = [
   { emoji: "🥦", top: 20, left: 20, speed: 2000 },
   { emoji: "🥛", top: 20, right: 20, speed: 2500 },
@@ -71,14 +81,17 @@ export default function Splash() {
       const data = await Storage.getData("USER");
       const ROLE = await Storage.getData("ROLE");
       const accessToken = await Storage.getData("ACCESS_TOKEN");
-      console.log(`Found ROLE=${ROLE}, userdata=${!!data}`);
+      const normalizedRole = String(ROLE || "").trim().toUpperCase();
+      console.log(`Found ROLE=${normalizedRole}, userdata=${!!data}`);
+      if (normalizedRole !== "" && !["ADMIN", "USER"].includes(normalizedRole)) {
+        await clearAuthStorage();
+        navigation.replace("Login");
+        return;
+      }
       if (ROLE && data && accessToken) {
-        switch (ROLE.toUpperCase()) {
+        switch (normalizedRole) {
           case "ADMIN":
             navigation.replace("AdminDashboardScreen");
-            break;
-          case "PARTNER":
-            navigation.replace("PartnerDashboard");
             break;
           case "USER":
             navigation.replace("Main");
@@ -99,6 +112,8 @@ export default function Splash() {
           //   navigation.replace("DeliveryDashboard");
           //   break;
           default:
+            // Remove legacy/unsupported sessions before returning to Login.
+            await clearAuthStorage();
             navigation.replace("Login");
             break;
         }

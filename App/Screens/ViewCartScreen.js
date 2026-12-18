@@ -134,7 +134,7 @@ const ViewCartScreen = () => {
                     <Text className="text-lg font-bold">{item.productname}</Text>
                     <Text className="text-sm text-gray-500">{item.variantname}</Text>
                     <Text className="text-lg font-bold mt-1">
-                         Rs. {formatCurrency(item.price)} x {formatCurrency(item.orderquantity)}
+                         ₹{formatCurrency(item.price)} x {formatCurrency(item.orderquantity)}
                     </Text>
                 </View>
 
@@ -182,30 +182,39 @@ const ViewCartScreen = () => {
     );
     const { setLoading } = useLoading();
 
-    const total = cart
-        .map((item) => item.price * item.orderquantity)
-        .reduce((cur, prev) => cur + prev, 0);
+    const total = Number(cart
+        .map((item) => Number(item.price || 0) * Number(item.orderquantity || 0))
+        .reduce((cur, prev) => cur + prev, 0)
+        .toFixed(2));
 
 
 
-    const [address, setAddress] = useState("1");
-    const [city, setCity] = useState("2");
-    const [state, setState] = useState("TAMILNADU");
-    const [postalcode, setPostalcode] = useState("606935");
+    const [address, setAddress] = useState("");
+    const [city, setCity] = useState("");
+    const [state, setState] = useState("");
+    const [postalcode, setPostalcode] = useState("");
     const [latitude, setLatitude] = useState(null);
     const [longitude, setLongitude] = useState(null);
+    const locationRequestInFlight = useRef(false);
 
     const addressRef = useRef(null);
     const cityRef = useRef(null);
     const stateRef = useRef(null);
     const postalCodeRef = useRef(null);
     const checkedDailyMilkUserRef = useRef(null);
+    const dailyMilkCheckInFlightRef = useRef(null);
 
     const [userData, setUserData] = useState(null);
     const [USERTYPE, SETUSERTYPE] = useState();
+    const [dailyMilkEligibility, setDailyMilkEligibility] = useState("loading");
     const fastDeliveryEnabled = isFeatureEnabled(featureSettings, FEATURE_KEYS.FAST_DELIVERY);
     const dailyMilkGroceryEnabled = isFeatureEnabled(featureSettings, FEATURE_KEYS.DAILY_MILK_GROCERY);
-    const canUseDailyMilkGrocery = isdailymilkuser && dailyMilkGroceryEnabled;
+    const canUseDailyMilkGrocery =
+        dailyMilkEligibility === "eligible" && isdailymilkuser && dailyMilkGroceryEnabled;
+    const authoritativeDeliveryCharge = deliveryOption === 2 && canUseDailyMilkGrocery
+        ? 0
+        : NORMAL_DELIVERY_CHARGE;
+    const authoritativeTax = (taxpercentage * total) / 100;
 
     useEffect(() => {
         let mounted = true;
@@ -234,12 +243,12 @@ const ViewCartScreen = () => {
                 const userData = await Storage.getData("DATA");
 
                 setUserData(userData);
-                setAddress(userData?.deliveryaddress);
-                setCity(userData?.deliverycity);
-                setState(userData?.deliverystate || "TAMIL NADU");
-                setPostalcode(userData?.deliverypincode);
-                setLatitude(userData?.latitude);
-                setLongitude(userData?.longitude);
+                setAddress(userData?.deliveryaddress ?? "");
+                setCity(userData?.deliverycity ?? "");
+                setState(userData?.deliverystate ?? "");
+                setPostalcode(userData?.deliverypincode ?? "");
+                setLatitude(userData?.latitude ?? null);
+                setLongitude(userData?.longitude ?? null);
 
                 console.log("User data retrieved:", userData);
             } catch (error) {
@@ -266,17 +275,43 @@ const ViewCartScreen = () => {
     const [location, setLocation] = useState(null);
 
     const getLocation = async () => {
+        if (locationRequestInFlight.current) return false;
+        locationRequestInFlight.current = true;
+
         try {
-            const { status } = await Location.requestForegroundPermissionsAsync();
-            if (status !== "granted") {
-                Toaster.errortop(
-                    "Location Error",
-                    "Permission to access location was denied. You can enter Latitude and Longitude manually."
+            const servicesEnabled = await Location.hasServicesEnabledAsync();
+            if (!servicesEnabled) {
+                Alert.alert(
+                    "Location is turned off",
+                    "Turn on Location/GPS and try again, or enter both coordinates manually before checkout.",
+                    [
+                        { text: "Continue manually", style: "cancel" },
+                        { text: "Retry", onPress: () => { getLocation(); } },
+                    ]
                 );
                 return false;
             }
 
-            const loc = await Location.getCurrentPositionAsync({});
+            const { status } = await Location.requestForegroundPermissionsAsync();
+            if (status !== "granted") {
+                Alert.alert(
+                    "Location permission denied",
+                    "Allow location access to fetch coordinates automatically, or enter both coordinates manually before checkout.",
+                    [
+                        { text: "Continue manually", style: "cancel" },
+                        { text: "Retry", onPress: () => { getLocation(); } },
+                    ]
+                );
+                return false;
+            }
+
+            const loc = await Location.getCurrentPositionAsync({
+                accuracy: Location.Accuracy.Balanced,
+                maximumAge: 10000,
+            });
+            if (!loc?.coords || !Number.isFinite(loc.coords.latitude) || !Number.isFinite(loc.coords.longitude)) {
+                throw new Error("Location did not return valid coordinates");
+            }
             setLocation(loc);
             setLatitude(loc.coords.latitude);
             setLongitude(loc.coords.longitude);
@@ -284,11 +319,17 @@ const ViewCartScreen = () => {
             return true;
         } catch (error) {
             console.log("Error fetching location:", error);
-            Toaster.errortop(
-                "Location Error",
-                "Unable to fetch your current location. Please enable GPS or enter Latitude and Longitude manually."
+            Alert.alert(
+                "Unable to fetch location",
+                "Check that Location/GPS is enabled and try again. You can also enter both coordinates manually before checkout.",
+                [
+                    { text: "Continue manually", style: "cancel" },
+                    { text: "Retry", onPress: () => { getLocation(); } },
+                ]
             );
             return false;
+        } finally {
+            locationRequestInFlight.current = false;
         }
     };
 
@@ -322,49 +363,49 @@ const ViewCartScreen = () => {
         }
     };
 
-    const CheckAlreadyRegistered = async () => {
+    const CheckAlreadyRegistered = async (userId) => {
+        if (!userId) return;
+        if (dailyMilkCheckInFlightRef.current === userId) return;
 
-
-
-        if (!userData?.transid) return;
-
-
+        dailyMilkCheckInFlightRef.current = userId;
+        setDailyMilkEligibility("loading");
         setLoading(true, "Checking User Registration Status and Fetching Location…");
 
         try {
-
-
-            console.log("User TransID:", userData.transid);
             // Booking status is time-sensitive. A cached result can retain an
             // active Daily Milk flag after a booking becomes inactive.
-            const res = await API.GET_FRESH("user/dailymilk-active-check/" + userData.transid);
-            console.log("API Response for CheckAlreadyRegistered:", res);
-            console.log("CheckAlreadyRegistered Response:", res);
+            const res = await API.GET_FRESH("user/dailymilk-active-check/" + userId);
             const registrations = Array.isArray(res?.Response)
                 ? res.Response
                 : Array.isArray(res)
                     ? res
-                    : [];
-            if (registrations.length === 0) {
-                setisdailymilkuser(false)
-                setDeliveryOption(1);
-                setdeliveryfee(NORMAL_DELIVERY_CHARGE);
-                console.log("Not a Daily Milk User")
-            } else if (isEnabledValue(registrations[0]?.status)) {
-                setisdailymilkuser(true)
-                console.log("Daily Milk User")
-            } else {
-                setisdailymilkuser(false);
+                    : null;
+
+            if (!registrations) {
+                throw new Error("Daily Milk status response was not a list");
+            }
+
+            const isEligible = registrations.some((registration) =>
+                isEnabledValue(registration?.status)
+            );
+            setisdailymilkuser(isEligible);
+            setDailyMilkEligibility(isEligible ? "eligible" : "ineligible");
+
+            if (!isEligible) {
                 setDeliveryOption(1);
                 setdeliveryfee(NORMAL_DELIVERY_CHARGE);
             }
         } catch (error) {
             console.error("Daily Milk status check failed:", error);
+            setDailyMilkEligibility("error");
             setisdailymilkuser(false);
             setDeliveryOption(1);
             setdeliveryfee(NORMAL_DELIVERY_CHARGE);
-            // handle error if needed
+            Toaster.errortop("Unable to check Daily Milk eligibility. Please try again.");
         } finally {
+            if (dailyMilkCheckInFlightRef.current === userId) {
+                dailyMilkCheckInFlightRef.current = null;
+            }
             setLoading(false);
         }
     };
@@ -374,8 +415,7 @@ const ViewCartScreen = () => {
         if (!userId || checkedDailyMilkUserRef.current === userId) return;
 
         checkedDailyMilkUserRef.current = userId;
-        console.log("Checking if user is a Daily Milk user...");
-        CheckAlreadyRegistered();
+        void CheckAlreadyRegistered(userId);
     }, [userData]);
 
     useEffect(() => {
@@ -465,6 +505,10 @@ const ViewCartScreen = () => {
             return;
         }
 
+        let orderIdForCleanup = null;
+        let orderHeaderCreated = false;
+        let paymentWasStarted = false;
+
         try {
             setIsPlacingOrder(true);
             log("Proceeding to Payment");
@@ -541,6 +585,7 @@ const ViewCartScreen = () => {
                 storedPendingOrder?.productorderid &&
                 storedPendingOrder?.cartFingerprint === cartFingerprint;
             let ProductOrderid = canResumePendingOrder ? storedPendingOrder.productorderid : uuidv4();
+            orderIdForCleanup = ProductOrderid;
             let selectedDeliveryType = null;
             let selectedOrderDate = null;
 
@@ -587,7 +632,34 @@ const ViewCartScreen = () => {
 
             console.log("Final Product Order ID:", ProductOrderid);
 
-            const deliveryfeeValue = deliveryfee === "FREE" ? 0 : NORMAL_DELIVERY_CHARGE;
+            // This is also the server's pricing rule: free delivery is valid
+            // only for an active, approved Daily Milk customer.
+            const orderDetails = cart.map((cartitem) => ({
+                productorderdetailsid: uuidv4(),
+                productid: cartitem?.productid,
+                productname: cartitem?.productname,
+                productcode: cartitem?.productcode,
+                shortdescription: cartitem?.shortdescription,
+                fulldescription: cartitem?.fulldescription,
+                isfeatured: cartitem?.isfeatured,
+                isactive: cartitem?.isactive,
+                typename: cartitem?.typename,
+                typeid: cartitem?.typeid,
+                categoryname: cartitem?.categoryname,
+                categoryid: cartitem?.categoryid,
+                sectionname: cartitem?.sectionname,
+                sectionid: cartitem?.sectionid,
+                menuname: cartitem?.menuname,
+                menuid: cartitem?.menuid,
+                imageurl: cartitem?.imageurl,
+                variantid: cartitem?.variantid,
+                variantname: cartitem?.variantname,
+                price: cartitem?.price,
+                baseprice: cartitem?.baseprice,
+                discount: cartitem?.discount,
+                quantity: cartitem?.quantity,
+                orderquantity: cartitem?.orderquantity,
+            }));
             const data = {
                 "productorderid": ProductOrderid,
                 "userid": userData?.transid,
@@ -597,8 +669,9 @@ const ViewCartScreen = () => {
                 "deliverytype": selectedDeliveryType,
                 "orderdate": selectedOrderDate,
                 "itemtotal": total,
-                "deliverycharge": deliveryfeeValue,
-                "tax": (taxpercentage * total) / 100,
+                "deliverycharge": authoritativeDeliveryCharge,
+                "tax": authoritativeTax,
+                "totalamount": total + authoritativeDeliveryCharge + authoritativeTax,
                 "deliveryaddress": address,
                 "deliverycity": city,
                 "deliverystate": state || "TAMIL NADU",
@@ -610,6 +683,7 @@ const ViewCartScreen = () => {
                 "orderplacedby": userData.name,
                 "rcu": userData.name,
                 "orderdata": JSON.stringify(cart),
+                "orderDetails": orderDetails,
                 "paymentmode": paymentMethod === "ONLINE" ? "Razorpay" : "COD",
                 "paymentstatus": "Pending"
             }
@@ -630,52 +704,17 @@ const ViewCartScreen = () => {
                 log(orderMsg, "ERROR");
                 return;
             }
+            orderHeaderCreated = true;
 
-            setLoading(true, "Adding up the Cart Items to an Order...");
-            log("Adding up the Cart Items to an Order...");
-
-            for (let index = 0; index < cart.length; index++) {
-                const cartitem = cart[index];
-                setLoading(true, `Adding ${index + 1}. ${cartitem.productname + "(" + cartitem?.variantname + ")"} of ${cart.length} items to order...`);
-
-                const orderdetailsdata = {
-                    productorderdetailsid: uuidv4(),
-                    productorderid: ProductOrderid,
-                    productid: cartitem?.productid,
-                    productname: cartitem?.productname,
-                    productcode: cartitem?.productcode,
-                    shortdescription: cartitem?.shortdescription,
-                    fulldescription: cartitem?.fulldescription,
-                    isfeatured: cartitem?.isfeatured,
-                    isactive: cartitem?.isactive,
-                    typename: cartitem?.typename,
-                    typeid: cartitem?.typeid,
-                    categoryname: cartitem?.categoryname,
-                    categoryid: cartitem?.categoryid,
-                    sectionname: cartitem?.sectionname,
-                    sectionid: cartitem?.sectionid,
-                    menuname: cartitem?.menuname,
-                    menuid: cartitem?.menuid,
-                    imageurl: cartitem?.imageurl,
-                    variantid: cartitem?.variantid,
-                    variantname: cartitem?.variantname,
-                    price: cartitem?.price,
-                    baseprice: cartitem?.baseprice,
-                    discount: cartitem?.discount,
-                    quantity: cartitem?.quantity,
-                    orderquantity: cartitem?.orderquantity,
-                    rcu: userData.name
-                }
-
-                const res = await API.POST("ProductOrderDetails", orderdetailsdata);
-                var msg = res.message || res.Response;
-                log("Product Order Details Response :", msg);
+            if (Number(orderRes?.count) !== orderDetails.length) {
+                throw new Error("Checkout did not create all order items.");
             }
 
             let paymentResult = null;
             if (paymentMethod === "ONLINE") {
                 setLoading(false);
                 try {
+                    paymentWasStarted = true;
                     paymentResult = await payWithRazorpay({
                         orderType: "GROCERY",
                         orderId: ProductOrderid,
@@ -739,7 +778,27 @@ const ViewCartScreen = () => {
             navigation.navigate("MyOrdersScreen");
         } catch (error) {
             log(error.message, "ERROR");
-            Toaster.errortop("Error creating order");
+            // ProductOrder is created before its detail rows. Do not leave a
+            // placed header behind when detail creation or another pre-payment
+            // step fails; that could become an order with no/partial items.
+            if (orderHeaderCreated && !paymentWasStarted) {
+                try {
+                    await API.PUT("ProductOrder/cancel", {
+                        productorderid: orderIdForCleanup,
+                        ordercalcelledby: userData?.name || "Customer",
+                        ordercancelledreason: "Checkout could not create all order items",
+                        luu: userData?.name || "Customer",
+                    });
+                    await Storage.removeData(`PENDING_CART_ORDER_${userData?.transid}`);
+                } catch (cancelError) {
+                    log(`Failed to cancel incomplete order: ${cancelError.message}`, "ERROR");
+                }
+            }
+            Toaster.errortop(
+                orderHeaderCreated && !paymentWasStarted
+                    ? "Order could not be completed. No payment was taken; please try again."
+                    : "Error creating order. Please check My Orders before retrying."
+            );
         } finally {
             setLoading(false);
             setIsPlacingOrder(false); // ✅ IMPORTANT
@@ -839,7 +898,7 @@ const ViewCartScreen = () => {
                                     Item Total
                                 </Text>
                                 <Text className="text-base font-normal">
-                                     Rs. {formatCurrency(total)}
+                                     ?{formatCurrency(total)}
                                 </Text>
                             </View>
 
@@ -848,7 +907,7 @@ const ViewCartScreen = () => {
                                     Delivery Fee
                                 </Text>
                                 <Text className="text-base font-bold text-orange-500">
-                                     {deliveryfee === "FREE" ? "FREE" : `Rs. ${formatCurrency(deliveryfee)}`}
+                                     {authoritativeDeliveryCharge === 0 ? "FREE" : `?${formatCurrency(authoritativeDeliveryCharge)}`}
                                 </Text>
                             </View>
 
@@ -857,7 +916,7 @@ const ViewCartScreen = () => {
                                     Taxes & Charges
                                 </Text>
                                 <Text className="text-base font-bold text-orange-500">
-                                     {`${formatCurrency(taxpercentage)}% - Rs. ${formatCurrency((total * taxpercentage) / 100)}`}
+                                     {`${formatCurrency(taxpercentage)}% - ?${formatCurrency(authoritativeTax)}`}
                                 </Text>
                             </View>
 
@@ -868,7 +927,7 @@ const ViewCartScreen = () => {
                                     To Pay
                                 </Text>
                                 <Text className="text-lg font-bold">
-                                     Rs. {formatCurrency(total + (total * taxpercentage) / 100 + (deliveryfee === "FREE" ? 0 : NORMAL_DELIVERY_CHARGE))}
+                                     ?{formatCurrency(total + authoritativeTax + authoritativeDeliveryCharge)}
                                 </Text>
                             </View>
 
@@ -920,7 +979,7 @@ const ViewCartScreen = () => {
                                                                     Fast Delivery
                                                                 </Text>
                                                                 <Text className="text-sm font-bold text-blue-600">
-                                                                     Rs. {formatCurrency(NORMAL_DELIVERY_CHARGE)}
+                                                                     ?{formatCurrency(NORMAL_DELIVERY_CHARGE)}
                                                                 </Text>
                                                             </View>
                                                             <Text className="text-xs text-gray-500 mt-1">
@@ -1013,7 +1072,7 @@ const ViewCartScreen = () => {
                                                                     Switch to Fast Delivery
                                                                 </Text>
                                                                 <Text className="text-xs text-blue-700 mt-0.5">
-                                                                     Send separately for Rs. {formatCurrency(NORMAL_DELIVERY_CHARGE)}
+                                                                     Send separately for ?{formatCurrency(NORMAL_DELIVERY_CHARGE)}
                                                                 </Text>
                                                             </View>
                                                         </View>

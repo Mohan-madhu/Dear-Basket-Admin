@@ -2,6 +2,10 @@ const express = require('express');
 const router = express.Router();
 const { pool, poolConnect, sql } = require('../../config/db_dearbasket');
 
+const roleOf = (req) => String(req.auth?.role || '').toUpperCase();
+const isAdmin = (req) => roleOf(req) === 'ADMIN';
+const isCustomer = (req) => ['USER', 'CUSTOMER'].includes(roleOf(req));
+
 // GET all DailyMilkStatus
 router.get('/', async (req, res, next) => {
   try {
@@ -51,7 +55,9 @@ router.get('/Dates_old/:id', async (req, res, next) => {
           receivedtime,
           cans_returned
         FROM tbl_dailymilkstatus 
-        WHERE dailymilkbookingid = @transid;
+           WHERE dailymilkbookingid = @transid
+             AND [date] > CAST(SYSDATETIMEOFFSET() AT TIME ZONE 'India Standard Time' AS date)
+             AND received IS NULL;
       `);
     res.json({ Response: result.recordset });
   } catch (err) {
@@ -130,6 +136,10 @@ router.post('/', async (req, res, next) => {
       rcu
     } = req.body;
 
+    if (!req.auth?.userId || !isAdmin(req)) {
+      return res.status(403).json({ message: 'Only an administrator may create Daily Milk delivery rows.' });
+    }
+
     if (!dailymilkbookingid || !date || quantity === undefined || amount === undefined || !rcu) {
       return res.status(400).json({
         message: "Missing required fields. Please provide dailymilkbookingid, date, quantity, amount and rcu."
@@ -190,7 +200,8 @@ router.put('/cancel-dates-and-extra-milk', async (req, res, next) => {
     }
 
     const isDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
-    const validDates = datesProvided ? [...new Set(dates.filter(isDate))] : [];
+    const isPositiveFiniteQuantity = (value) => Number.isFinite(Number(value)) && Number(value) > 0;
+    const validDates = datesProvided ? [...new Set(dates)] : [];
 
     let validExtraMilk = [];
     if (extraProvided) {
@@ -200,15 +211,17 @@ router.put('/cancel-dates-and-extra-milk', async (req, res, next) => {
           typeof item.date === 'string' &&
           /^\d{4}-\d{2}-\d{2}$/.test(item.date) &&
           item.qty !== undefined &&
-          !isNaN(item.qty)
+           isPositiveFiniteQuantity(item.qty)
       );
     }
 
     const validReducedMilk = reducedProvided
-      ? reducedmilk.filter((item) => item && isDate(item.date) && item.qty !== undefined && Number.isFinite(Number(item.qty)))
+      ? reducedmilk.filter((item) => item && isDate(item.date) && item.qty !== undefined && isPositiveFiniteQuantity(item.qty))
       : [];
 
-    if ((datesProvided && validDates.length === 0) || (extraProvided && validExtraMilk.length === 0) || (reducedProvided && validReducedMilk.length === 0)) {
+    if ((datesProvided && (validDates.length !== dates.length || validDates.some((date) => !isDate(date)) || new Set(dates).size !== dates.length)) ||
+        (extraProvided && (validExtraMilk.length !== extramilk.length || new Set(validExtraMilk.map((item) => item.date)).size !== validExtraMilk.length)) ||
+        (reducedProvided && (validReducedMilk.length !== reducedmilk.length || new Set(validReducedMilk.map((item) => item.date)).size !== reducedmilk.length))) {
       return res.status(400).json({ message: 'One or more supplied date/quantity entries are invalid.' });
     }
 
@@ -224,10 +237,22 @@ router.put('/cancel-dates-and-extra-milk', async (req, res, next) => {
       const bookingReq = new sql.Request(transaction);
       bookingReq.input('transid', sql.NVarChar, transid);
       const bookingRes = await bookingReq.query(`
-        SELECT TOP 1 transid FROM tbl_dailymilkbooking WHERE transid = @transid;
+        SELECT TOP 1 transid, userid, mappedpartnerid
+        FROM tbl_dailymilkbooking WHERE transid = @transid;
       `);
       if (!bookingRes.recordset?.length) {
         throw Object.assign(new Error('Daily milk booking not found.'), { statusCode: 404 });
+      }
+      const booking = bookingRes.recordset[0];
+      const actor = String(req.auth?.userId || '');
+      const allowed = isAdmin(req) ||
+        (isCustomer(req) && actor === String(booking.userid)) ||
+        (roleOf(req) === 'PARTNER' && actor === String(booking.mappedpartnerid || ''));
+      if (!req.auth?.userId) {
+        throw Object.assign(new Error('A valid authenticated user is required.'), { statusCode: 401 });
+      }
+      if (!allowed) {
+        throw Object.assign(new Error('You can only change dates for your own or assigned Daily Milk booking.'), { statusCode: 403 });
       }
 
       if (validDates.length > 0) {
@@ -271,7 +296,9 @@ router.put('/cancel-dates-and-extra-milk', async (req, res, next) => {
             UPDATE tbl_dailymilkstatus
             SET extra = @qty, lum = DATEADD(MINUTE, 330, GETUTCDATE())
             WHERE dailymilkbookingid = @transid AND [date] = @date
-              AND cancelled IS NULL AND received IS NULL;
+              AND cancelled IS NULL
+              AND received IS NULL
+              AND [date] > CAST(SYSDATETIMEOFFSET() AT TIME ZONE 'India Standard Time' AS date);
             SELECT @@ROWCOUNT AS affectedRows;
           `);
           extraUpdatedCount += resUpd.recordset?.[0]?.affectedRows || 0;
@@ -293,9 +320,10 @@ router.put('/cancel-dates-and-extra-milk', async (req, res, next) => {
             FROM tbl_dailymilkstatus s
             WHERE s.dailymilkbookingid = @transid
               AND s.[date] = @date
-              AND s.cancelled IS NULL
-              AND s.received IS NULL
-              AND @qty > 0
+               AND s.cancelled IS NULL
+               AND s.received IS NULL
+               AND s.[date] > CAST(SYSDATETIMEOFFSET() AT TIME ZONE 'India Standard Time' AS date)
+               AND @qty > 0
               AND @qty < s.quantity;
             SELECT @@ROWCOUNT AS affectedRows;
           `);
@@ -333,6 +361,34 @@ router.put('/', async (req, res, next) => {
 
     const id = req.body.transid;
     if (!id) return res.status(400).json({ message: 'transid is required.' });
+
+    // Resolve ownership from the booking, never from caller-supplied userid or
+    // booking IDs. Customers use the dedicated cancellation/extra endpoint;
+    // direct status writes are reserved for the delivery/admin workflows.
+    const ownerResult = await pool.request()
+      .input('transid', sql.NVarChar, id)
+      .query(`
+        SELECT s.dailymilkbookingid, b.userid, b.mappedpartnerid
+        FROM tbl_dailymilkstatus s
+        INNER JOIN tbl_dailymilkbooking b ON b.transid = s.dailymilkbookingid
+        WHERE s.transid = @transid;
+      `);
+    const statusRow = ownerResult.recordset?.[0];
+    if (!statusRow) return res.status(404).json({ message: 'Daily Milk status record not found with the provided transid.' });
+    if (!req.auth?.userId) return res.status(401).json({ message: 'A valid authenticated user is required.' });
+    const actor = String(req.auth.userId);
+    const partner = roleOf(req) === 'PARTNER' && actor === String(statusRow.mappedpartnerid || '');
+    if (!isAdmin(req) && !partner) {
+      return res.status(403).json({ message: 'Only an administrator or the assigned delivery partner may update delivery status.' });
+    }
+
+    const protectedFields = ['cancelled', 'amount', 'extra', 'quantity', 'adjustedquantity', 'dailymilkbookingid', 'date'];
+    if (!isAdmin(req) && protectedFields.some((field) => req.body[field] !== undefined)) {
+      return res.status(403).json({ message: 'This delivery field can only be changed by an administrator.' });
+    }
+    if (!isAdmin(req) && req.body.received === undefined && req.body.cans_returned === undefined && req.body.luu === undefined) {
+      return res.status(403).json({ message: 'Delivery partners may only record receipt and returned cans.' });
+    }
 
     const allowedFields = [
       'dailymilkbookingid',

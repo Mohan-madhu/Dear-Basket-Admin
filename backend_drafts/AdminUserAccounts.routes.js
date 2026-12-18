@@ -4,6 +4,7 @@ const { pool, poolConnect, sql } = require('../config/db_dearbasket');
 
 const SERVER_NOW_SQL = "CONVERT(datetime, SWITCHOFFSET(SYSDATETIMEOFFSET(), '+05:30'))";
 const clean = (value) => String(value ?? '').trim();
+const redactCredentialFields = ({ password, passwordhash, password_hash, ...account }) => account;
 
 const accountSelectSql = `
   SELECT
@@ -29,7 +30,6 @@ const accountSelectSql = `
     u.milkdeliverytype,
     l.transid AS loginid,
     l.username,
-    l.password,
     l.failedattempts,
     l.islocked,
     l.isdeleted,

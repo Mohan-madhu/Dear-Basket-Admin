@@ -4,7 +4,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  Alert,
   Keyboard
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -19,28 +18,50 @@ export default function LoginScreen({ navigation }) {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   const { setLoading } = useLoading();
   const dispatch = useDispatch();
   const phoneRef = useRef(null);
   const passwordRef = useRef(null);
 
+  const clearAuthStorage = async () => {
+    await Promise.all([
+      Storage.removeData("USER"),
+      Storage.removeData("USERID"),
+      Storage.removeData("ROLE"),
+      Storage.removeData("DATA"),
+      Storage.removeData("ACCESS_TOKEN"),
+    ]);
+  };
+  // The loading overlay is asynchronous, so it cannot by itself prevent two
+  // quick presses from submitting the same login and showing two messages.
+  const loginInFlightRef = useRef(false);
+
   const CheckAlreadyLoggedIn = async () => {
     console.log("Checking logged status");
     try {
       const data = await Storage.getData("USER");
       const ROLE = await Storage.getData("ROLE");
-      console.log(`Found ROLE=${ROLE}, userdata=${!!data}`);
-      if (ROLE && data) {
-        switch (ROLE.toUpperCase()) {
+      const accessToken = await Storage.getData("ACCESS_TOKEN");
+      const normalizedRole = String(ROLE || "").trim().toUpperCase();
+      console.log(`Found ROLE=${normalizedRole}, userdata=${!!data}`);
+      if (normalizedRole !== "" && !["ADMIN", "USER"].includes(normalizedRole)) {
+        // Also clean partial legacy sessions (for example ROLE without a
+        // token), not only sessions complete enough to be auto-routed.
+        await clearAuthStorage();
+        return;
+      }
+      if (data && accessToken) {
+        switch (normalizedRole) {
           case "ADMIN":
             navigation.replace("AdminDashboardScreen");
             break;
-          case "PARTNER":
-            navigation.replace("PartnerDashboard");
+          case "USER":
+            navigation.replace("Main");
             break;
           default:
-            navigation.replace("Main");
+            await clearAuthStorage();
             break;
         }
       }
@@ -64,6 +85,10 @@ export default function LoginScreen({ navigation }) {
   };
 
   const handleLogin = async () => {
+    if (loginInFlightRef.current) return;
+
+    loginInFlightRef.current = true;
+    setIsLoggingIn(true);
     try {
       Keyboard.dismiss();
       setLoading(true, "Checking the Credentials");
@@ -93,7 +118,8 @@ export default function LoginScreen({ navigation }) {
       };
 
       var res = await API.POST("Login", payload);
-      if (res.Message.toLowerCase() === "login successful") {
+      const responseMessage = String(res?.Message || "").trim();
+      if (responseMessage.toLowerCase() === "login successful") {
         const account = res.Response?.[0];
         const isDisabled = Number(account?.status) !== 1;
         const isLocked = Number(account?.islocked || 0) === 1;
@@ -106,7 +132,9 @@ export default function LoginScreen({ navigation }) {
               ? "This account is disabled. Please contact admin."
               : "Unable to login. Please contact admin.";
 
-          Toaster.errortop(message);
+          // Keep blocked accounts on the login screen and show one actionable
+          // message. Do not persist anything from this response.
+          Toaster.errortop("Login unavailable", message);
           setTimeout(() => phoneRef.current?.focus(), 0);
           return;
         }
@@ -115,37 +143,37 @@ export default function LoginScreen({ navigation }) {
           throw new Error("Login response did not include a secure access token.");
         }
 
+        const role = String(account.usertype || "").trim().toUpperCase();
+        if (role !== "ADMIN" && role !== "USER") {
+          // Never persist a Partner (or any other unsupported role), since
+          // Splash uses these values for automatic login on the next launch.
+          await clearAuthStorage();
+          Toaster.errortop("This account role is not supported in this app.");
+          return;
+        }
+
         dispatch(clearCart());
         await Storage.storeData("ACCESS_TOKEN", res.accessToken);
         await Storage.storeData("USER", account.name);
         await Storage.storeData("USERID", account.transid);
-        await Storage.storeData("ROLE", account.usertype);
+        await Storage.storeData("ROLE", role);
         await Storage.storeData("DATA", account);
 
 
         // navigation.replace("Main");
 
-        switch (account.usertype.toUpperCase()) {
+        switch (role) {
           case "ADMIN":
-            Toaster.successtop(res.Message);
+            Toaster.successtop("Login successful");
             navigation.replace("AdminDashboardScreen");
             break;
-          case "PARTNER":
-            await Storage.removeData("USER");
-            await Storage.removeData("USERID");
-            await Storage.removeData("ROLE");
-            await Storage.removeData("DATA");
-            await Storage.removeData("ACCESS_TOKEN");
-            Toaster.errortop("Partner login is not supported in this app.");
-            //navigation.replace("PartnerDashboard");
-            break;
-          default:
-            Toaster.successtop(res.Message);
+          case "USER":
+            Toaster.successtop("Login successful");
             navigation.replace("Main");
             break;
         }
       } else {
-        Toaster.errortop(res.Message);
+        Toaster.errortop("Login failed", responseMessage || "Unable to login. Please try again.");
         setTimeout(() => passwordRef.current?.focus(), 0);
       }
     } catch (err) {
@@ -155,9 +183,9 @@ export default function LoginScreen({ navigation }) {
       setTimeout(() => phoneRef.current?.focus(), 0);
     } finally {
       setLoading(false);
+      loginInFlightRef.current = false;
+      setIsLoggingIn(false);
     }
-
-    setLoading(false);
   };
 
   const handleForgotPassword = () => {
@@ -240,7 +268,8 @@ export default function LoginScreen({ navigation }) {
       {/* Login Button */}
       <TouchableOpacity
         onPress={handleLogin}
-        className="bg-blue-600 py-4 rounded-xl shadow shadow-black/10 elevation-4"
+        disabled={isLoggingIn}
+        className={`bg-blue-600 py-4 rounded-xl shadow shadow-black/10 elevation-4 ${isLoggingIn ? "opacity-60" : ""}`}
       >
         <Text className="text-white text-center text-lg font-bold">
           Login

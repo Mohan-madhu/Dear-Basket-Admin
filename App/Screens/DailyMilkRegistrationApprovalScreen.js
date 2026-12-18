@@ -23,7 +23,11 @@ const DailyMilkRegistrationApprovalScreen = () => {
   const [USER, setUSER] = useState(null);
   const [USERID, setUSERID] = useState(null);
   const [updatingIds, setUpdatingIds] = useState(() => new Set());
-  const actionGuardRef = useRef(new Set());
+  // Keep confirmation and request guards separate.  The confirmation guard
+  // prevents rapid taps from opening multiple dialogs; the in-flight guard
+  // prevents a repeated dialog callback from sending multiple mutations.
+  const confirmationGuardRef = useRef(new Set());
+  const inFlightGuardRef = useRef(new Set());
   const navigation = useNavigation();
   // QA change (CHG-009): search by name, mobile, registration ID or address.
   const [search, setSearch] = useState("");
@@ -35,16 +39,6 @@ const DailyMilkRegistrationApprovalScreen = () => {
         .some((v) => String(v || "").toLowerCase().includes(q))
     );
   }, [pendingRegistrations, search]);
-  // QA change (CHG-013): how many pending booking rows share each registration id.
-  const pendingCountByRegistration = useMemo(() => {
-    const counts = {};
-    pendingRegistrations.forEach((item) => {
-      const k = String(item?.transid || "");
-      counts[k] = (counts[k] || 0) + 1;
-    });
-    return counts;
-  }, [pendingRegistrations]);
-
   const getRole = async () => {
     const data = await Storage.getData("DATA");
     setUSER(data.name);
@@ -81,32 +75,37 @@ const DailyMilkRegistrationApprovalScreen = () => {
 
   const confirmStatusUpdate = (transid, newStatus, item) => {
     const registrationKey = String(transid);
-    if (actionGuardRef.current.has(registrationKey)) return;
+    if (confirmationGuardRef.current.has(registrationKey) || inFlightGuardRef.current.has(registrationKey)) return;
 
     // Guard synchronously before opening the dialog so rapid taps cannot queue
     // multiple confirmations before React has re-rendered the row.
-    actionGuardRef.current.add(registrationKey);
+    confirmationGuardRef.current.add(registrationKey);
     Alert.alert(
-      `${newStatus === 1 ? "Approve" : "Reject"} registration?`,
-      `Are you sure you want to ${newStatus === 1 ? "approve" : "reject"} this Daily Milk registration?`,
+       `${newStatus === 1 ? "Approve" : "Reject"} booking?`,
+       `Are you sure you want to ${newStatus === 1 ? "approve" : "reject"} this Daily Milk booking for ${item?.name || "this customer"}?`,
       [
         {
           text: "Cancel",
           style: "cancel",
-          onPress: () => actionGuardRef.current.delete(registrationKey),
+          onPress: () => confirmationGuardRef.current.delete(registrationKey),
         },
         {
           text: newStatus === 1 ? "Approve" : "Reject",
           style: newStatus === 2 ? "destructive" : "default",
-          onPress: () => handleStatusUpdate(transid, newStatus, item),
+          onPress: () => {
+            confirmationGuardRef.current.delete(registrationKey);
+            handleStatusUpdate(transid, newStatus, item);
+          },
         },
       ],
-      { cancelable: false }
+      { cancelable: true, onDismiss: () => confirmationGuardRef.current.delete(registrationKey) }
     );
   };
 
   const handleStatusUpdate = async (transid, newStatus, item) => {
     const registrationKey = String(transid);
+    if (inFlightGuardRef.current.has(registrationKey)) return;
+    inFlightGuardRef.current.add(registrationKey);
     setUpdatingIds((current) => new Set(current).add(registrationKey));
 
     console.log("Handling status update for:", transid, "New Status:", newStatus, "Item:", item);
@@ -118,14 +117,15 @@ const DailyMilkRegistrationApprovalScreen = () => {
         status: newStatus,
         luu: USER,
         userid: item.userid,
-        dailymilkbookingid: item.transid
+        bookingtransid: item.bookingtransid,
+        dailymilkbookingid: item.bookingtransid
       };
       console.log("Update Response:", payload);
       const res = await API.PUT("DailyMilkBooking/DailyMilkStatusUpdate", payload);
 
       Alert.alert(
         "Success",
-        `Registration ${newStatus === 1 ? "approved" : "rejected"} successfully`,
+         `Booking ${newStatus === 1 ? "approved" : "rejected"} successfully`,
         [{ text: "OK", onPress: fetchPendingRegistrations }]
       );
 
@@ -150,7 +150,7 @@ const DailyMilkRegistrationApprovalScreen = () => {
       }
       console.log("Daily Milk registration status update failed:", err?.message || err);
     } finally {
-      actionGuardRef.current.delete(registrationKey);
+       inFlightGuardRef.current.delete(registrationKey);
       setUpdatingIds((current) => {
         const next = new Set(current);
         next.delete(registrationKey);
@@ -358,12 +358,8 @@ const DailyMilkRegistrationApprovalScreen = () => {
           ) : (
             visibleRegistrations.map((item, index) => {
               const s = statusInfo(item.status ?? 0);
-              const isUpdating = updatingIds.has(String(item.transid));
-              // QA change (CHG-013): the API returns one row per *booking* but only the
-              // registration id (b.transid), so a customer with several pending bookings produced
-              // duplicate React keys. Build a unique key per row.
-              const rowKey = `${item.transid}|${item.bookingstartdate || ""}|${item.rcm || ""}|${index}`;
-              const sameRegistrationCount = pendingCountByRegistration[String(item.transid)] || 1;
+               const rowKey = String(item.bookingtransid || `${item.transid}|${item.bookingstartdate || ""}|${item.rcm || ""}|${index}`);
+               const isUpdating = updatingIds.has(String(item.bookingtransid || item.transid));
               return (
                 <Animated.View
                   key={rowKey}
@@ -380,15 +376,7 @@ const DailyMilkRegistrationApprovalScreen = () => {
                       <Text className="text-gray-600 mt-1">
                         <Icon name="phone" size={14} color="#4b5563" /> {item.mobile}
                       </Text>
-                      {/* QA change (CHG-013): warn that Approve/Reject applies to every booking of
-                          this registration (backend updates WHERE dailymilkregistrationid = ...). */}
-                      {sameRegistrationCount > 1 ? (
-                        <View className="mt-2 self-start rounded-lg bg-amber-50 border border-amber-200 px-2 py-1">
-                          <Text className="text-amber-800 text-xs font-semibold">
-                            {sameRegistrationCount} pending bookings for this customer · Approve/Reject applies to all of them
-                          </Text>
-                        </View>
-                      ) : null}
+                      <Text className="text-gray-500 text-xs mt-0.5">Booking: {item.bookingid || item.bookingtransid || "-"}</Text>
                     </View>
                     <Text className={`text-xs px-2 py-1 rounded-full ${s.badgeCls}`}>
                       {s.label}
@@ -449,7 +437,7 @@ const DailyMilkRegistrationApprovalScreen = () => {
                     <TouchableOpacity
                       className={`flex-1 flex-row items-center justify-center px-4 py-3 mr-2 bg-red-500 rounded-lg shadow-sm ${isUpdating ? "opacity-50" : ""}`}
                       disabled={isUpdating}
-                      onPress={() => confirmStatusUpdate(item.transid, 2, item)}
+                       onPress={() => confirmStatusUpdate(item.bookingtransid, 2, item)}
                     >
                       <Icon name="close" size={20} color="white" />
                       <Text className="text-white font-medium ml-2">Reject</Text>
@@ -458,7 +446,7 @@ const DailyMilkRegistrationApprovalScreen = () => {
                     <TouchableOpacity
                       className={`flex-1 flex-row items-center justify-center ml-2 px-4 py-3 bg-green-500 rounded-lg shadow-sm ${isUpdating ? "opacity-50" : ""}`}
                       disabled={isUpdating}
-                      onPress={() => confirmStatusUpdate(item.transid, 1, item)}
+                       onPress={() => confirmStatusUpdate(item.bookingtransid, 1, item)}
                     >
                       <Icon name="check" size={20} color="white" />
                       <Text className="text-white font-medium ml-2">Approve</Text>

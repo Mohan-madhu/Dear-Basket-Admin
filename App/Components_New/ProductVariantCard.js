@@ -15,15 +15,17 @@ import Animated, {
 } from "react-native-reanimated";
 import { addToFavorites, removeFromFavorites } from '../Redux/FavouriteReducer';
 
-const ProductVariantCard = ({ variant, isActive, handleEditVariant }) => {
+const ProductVariantCard = ({ variant, isActive, handleEditVariant, canManage = false }) => {
+  const variantImages = Array.isArray(variant?.images) ? variant.images.filter(Boolean) : [];
   const dispatch = useDispatch();
   const { favorites } = useSelector((state) => state.favorites); // Adjust based on your Redux structure
   
   const hasDiscount = variant.discountpercentage > 0;
+  const sellingPrice = Number(variant.sellingprice || 0);
+  const basePrice = Number(variant.baseprice || 0);
   const log = createLogger("ProductVariantCard");
   const { setLoading } = useLoading();
 
-  const [ROLE, setROLE] = useState("USER");
   const [USER, setUSER] = useState("");
 
   // Animation values
@@ -34,19 +36,10 @@ const ProductVariantCard = ({ variant, isActive, handleEditVariant }) => {
     transform: [{ scale: heartScale.value }],
   }));
 
-  const getRole = async () => {
-    try {
-      var ROLE = await Storage.getData("ROLE");
-      var USER = await Storage.getData("USER");
-      setROLE(ROLE);
-      setUSER(USER);
-    } catch (error) {
-      log("Error getting role:", error);
-    }
-  };
-
+  // The parent owns the authorization decision. Do not let this presentational
+  // card make a separate, potentially stale role lookup.
   useEffect(() => {
-    getRole();
+    Storage.getData("USER").then(setUSER).catch((error) => log("Error getting user:", error));
   }, []);
 
   const toggleFavorite = () => {
@@ -125,7 +118,7 @@ const ProductVariantCard = ({ variant, isActive, handleEditVariant }) => {
       <View className="relative mb-3">
         <Image
           cachePolicy="memory-disk"
-          source={{ uri: getImageUrl(variant.images[0]) }}
+           source={variantImages[0] ? { uri: getImageUrl(variantImages[0]) } : require('../../assets/icon.png')}
           style={{
             width: "100%",
             height: 128,
@@ -135,7 +128,7 @@ const ProductVariantCard = ({ variant, isActive, handleEditVariant }) => {
         />
 
         {/* Edit and Delete buttons in top right corner */}
-        {ROLE === "ADMIN" && (
+        {canManage && (
           <View className="absolute top-1 right-1 flex-row bg-white/80 rounded-md p-1">
             <TouchableOpacity
               onPress={() => handleEditVariant(variant)}
@@ -175,11 +168,11 @@ const ProductVariantCard = ({ variant, isActive, handleEditVariant }) => {
       {/* Price section */}
       <View className="flex-row items-center mb-1">
         <Text className="text-base font-bold text-gray-900 mr-2">
-          ₹{variant.sellingprice.toFixed(2)}
+          ₹{sellingPrice.toFixed(2)}
         </Text>
         {hasDiscount && (
           <Text className="text-xs text-gray-500 line-through">
-            ₹{variant.baseprice.toFixed(2)}
+            ₹{basePrice.toFixed(2)}
           </Text>
         )}
       </View>

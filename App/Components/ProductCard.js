@@ -130,7 +130,7 @@ const ProductCard = ({ product, setrefresh }) => {
     const numericPrice = Number(price || 0);
     const numericDiscount = Number(discount || 0);
     if (!numericDiscount || numericDiscount <= 0) return numericPrice;
-    return Math.round((numericPrice * 100) / (100 - numericDiscount));
+    return Math.round((numericPrice * 10000) / (100 - numericDiscount)) / 100;
   };
 
   const getCurrentMrp = () => {
@@ -522,11 +522,11 @@ const ProductCard = ({ product, setrefresh }) => {
           {/* Price */}
           <View>
             <Text className="text-base font-bold text-gray-900">
-              ₹{getCurrentPrice()}
+              ₹{getCurrentPrice().toFixed(2)}
             </Text>
             {getCurrentDiscount() > 0 && (
               <Text className="text-xs text-gray-500 line-through">
-                ₹{getCurrentMrp()}
+                ₹{getCurrentMrp().toFixed(2)}
               </Text>
             )}
           </View>

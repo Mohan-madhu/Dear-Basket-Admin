@@ -7,10 +7,10 @@ import {
     Linking,
     TextInput,
     Modal,
-    SafeAreaView,
     Alert,
     RefreshControl
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { API } from '../../App_Utils/Services/APIService';
 import { useLoading } from '../../App_Utils/Contexts/LoadingContext';

@@ -120,10 +120,9 @@ const AnimatedStars = ({ rating }) => {
 
                   const isFavorite = favorites.some(fav => fav.variantid === item.variantid);
               //  log("Cart Item:", JSON.stringify(item, null, 2));
-                const pricePerItem = Math.round(Number(item.baseprice) * (1 - item.discount / 100));
-                //  log("Price Per Item:", pricePerItem);
-                const totalPrice = pricePerItem * Number(item.orderquantity);
-                const originalTotal = item.baseprice * item.orderquantity;
+                const pricePerItem = Number(item.baseprice || item.price || 0) * (1 - Number(item.discount || 0) / 100);
+                const totalPrice = Number((pricePerItem * Number(item.orderquantity || 0)).toFixed(2));
+                const originalTotal = Number((Number(item.baseprice || 0) * Number(item.orderquantity || 0)).toFixed(2));
 
                 return (
                     <TouchableOpacity

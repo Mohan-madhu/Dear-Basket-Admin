@@ -2,6 +2,19 @@ const express = require('express');
 const router = express.Router();
 const { pool, poolConnect, sql } = require('../../config/db_dearbasket');
 
+const roleOf = (req) => String(req.auth?.role || '').toUpperCase();
+const isAdmin = (req) => roleOf(req) === 'ADMIN';
+const isOwner = (req, userid) => String(req.auth?.userId || '') === String(userid || '');
+const requireAuthenticatedOwner = (req, userid) => {
+  if (!req.auth?.userId) return { status: 401, message: 'A valid authenticated user is required.' };
+  if (!isAdmin(req) && !isOwner(req, userid)) return { status: 403, message: 'You can only access your own Daily Milk booking.' };
+  return null;
+};
+
+// These values are server/payment-provider state. They must never be writable by
+// a customer (or by the approval endpoint); the payment callback is the writer.
+const PAYMENT_FIELDS = ['payment_status', 'payment_mode', 'totalamount', 'paidamount', 'payment_time'];
+
 // GET all DailyMilkProducts
 router.get('/', async (req, res, next) => {
   try {
@@ -69,6 +82,8 @@ router.get('/DailyMilkApproval', async (req, res, next) => {
       .query(`
         SELECT 
           a.productname,
+          a.transid AS bookingtransid,
+          a.bookingid,
           a.price,
           a.quantity,
           a.deliverytype,
@@ -272,6 +287,9 @@ router.post('/', async (req, res, next) => {
       rcu,
       renewal
     } = req.body;
+
+    const authError = requireAuthenticatedOwner(req, userid);
+    if (authError) return res.status(authError.status).json({ message: authError.message });
 
     // Basic Input Validation
     if (!bookingid || !userid || !productid || !productname || price === undefined || quantity === undefined || !deliverytype || !bookingstartdate || !bookingenddate || !rcu) {
@@ -635,38 +653,43 @@ router.put('/', async (req, res, next) => {
   try {
     const id = req.body.transid;
 
-    // allow updates, including new payment fields
+    if (PAYMENT_FIELDS.some((field) => req.body[field] !== undefined)) {
+      return res.status(403).json({ message: 'Payment fields can only be changed by the verified payment flow.' });
+    }
+    if (!id) return res.status(400).json({ message: 'transid is required.' });
+    await poolConnect;
+    const ownerResult = await pool.request()
+      .input('transid', sql.VarChar, id)
+      .query('SELECT TOP 1 userid FROM tbl_dailymilkbooking WHERE transid = @transid;');
+    const booking = ownerResult.recordset?.[0];
+    if (!booking) return res.status(404).json({ message: 'Daily milk booking not found with the provided transid.' });
+    const authError = requireAuthenticatedOwner(req, booking.userid);
+    if (authError) return res.status(authError.status).json({ message: authError.message });
+
     const allowedFields = [
       'bookingid',
       'dailymilkregistrationid',
       'userid',
       'productid',
       'productname',
-      'price',
-      'quantity',
+      // Quantity is fixed by the booking. Customer changes use the validated
+      // reduced-milk workflow in DailyMilkStatus.
       'deliverytype',
       'bookingstartdate',
       'bookingenddate',
-      // NEW payment fields
-      'payment_status',
-      'payment_mode',
-      'totalamount',
-      'paidamount',
-      'payment_time',
       'luu'
     ];
+    const customerFields = new Set(['deliverytype', 'bookingstartdate', 'bookingenddate']);
 
     const updates = [];
     const request = pool.request();
     request.input('transid', id);
 
     allowedFields.forEach(f => {
-      if (req.body[f] !== undefined) {
+      if (req.body[f] !== undefined && (isAdmin(req) || customerFields.has(f))) {
         updates.push(`${f} = @${f}`);
         // Loose typing as in original — adjust only where helpful
         if (f === 'bookingstartdate' || f === 'bookingenddate') {
-          request.input(f, req.body[f]);
-        } else if (f === 'price' || f === 'quantity' || f === 'totalamount' || f === 'paidamount') {
           request.input(f, req.body[f]);
         } else if (f === 'payment_time') {
           request.input(f, req.body[f] ? new Date(req.body[f]) : null);
@@ -681,8 +704,6 @@ router.put('/', async (req, res, next) => {
     }
 
     const setClause = updates.join(', ') + ', lum = DATEADD(MINUTE, 330, GETUTCDATE())';
-
-    await poolConnect;
 
     const result = await request.query(`
         UPDATE tbl_dailymilkbooking
@@ -705,15 +726,25 @@ router.put('/', async (req, res, next) => {
 
 router.put('/DailyMilkStatusUpdate', async (req, res, next) => {
   try {
-    const paymentFields = ['payment_status', 'payment_mode', 'totalamount', 'paidamount', 'payment_time'];
+    const paymentFields = PAYMENT_FIELDS;
     if (paymentFields.some((field) => req.body[field] !== undefined)) {
       return res.status(400).json({
         message: 'Payment state can only be changed by the verified Razorpay payment flow.',
       });
     }
-    const id = req.body.transid;
+    // The approval list is one row per booking. Never use the registration ID
+    // as the update key: a registration can have multiple bookings.
+    const id = req.body.bookingtransid;
     const userid = req.body.userid;
     const dailymilkbookingid = req.body.dailymilkbookingid;
+
+    if (!id || !dailymilkbookingid) {
+      return res.status(400).json({ message: 'A Daily Milk booking ID is required.' });
+    }
+
+    if (!req.auth?.userId || (!isAdmin(req) && roleOf(req) !== 'PARTNER')) {
+      return res.status(403).json({ message: 'Only an administrator or delivery partner may approve a Daily Milk booking.' });
+    }
 
     const allowedFields = [
       'bookingid',
@@ -727,13 +758,6 @@ router.put('/DailyMilkStatusUpdate', async (req, res, next) => {
       'status',
       'bookingstartdate',
       'bookingenddate',
-      // NEW payment fields
-      'payment_status',
-      'payment_mode',
-      'totalamount',
-      'paidamount',
-      'payment_time',
-      //'mappedpartnerid',
       'luu'
     ];
 
@@ -759,11 +783,15 @@ router.put('/DailyMilkStatusUpdate', async (req, res, next) => {
 
     // 👇 get the value into a variable
     const mappedPartnerId = checkResult.recordset[0].mappedpartnerid;
+    if (!isAdmin(req) && String(req.auth.userId) !== String(mappedPartnerId)) {
+      return res.status(403).json({ message: 'You can only update bookings assigned to your account.' });
+    }
 
 
     const updates = [];
     const request = pool.request();
     request.input('transid', id);
+    request.input('userid', userid);
 
     allowedFields.forEach(f => {
       if (req.body[f] !== undefined) {
@@ -799,10 +827,14 @@ router.put('/DailyMilkStatusUpdate', async (req, res, next) => {
     const result = await request.query(`
         UPDATE tbl_dailymilkbooking
         SET ${setClause}
-        WHERE dailymilkregistrationid = @transid;
+        WHERE transid = @transid
+          AND userid = @userid;
         SELECT @@ROWCOUNT AS affected;
     `);
 
+    if (result.recordset[0].affected === 0) {
+      return res.status(404).json({ message: 'Daily milk booking not found with the provided booking ID.' });
+    }
 
     // ONLY generate orderid when booking is approved
     if (req.body.status === 1) {
@@ -817,6 +849,7 @@ FROM tbl_dailymilkstatus dms
 JOIN tbl_dailymilkbooking dmb
     ON dmb.transid = dms.dailymilkbookingid
    AND CAST(dmb.rcm AS DATE) = CAST(getdate() AS DATE)
+   AND dmb.transid = @dailymilkbookingid
 
    where dms.mappedpartnerid is null
 
@@ -836,6 +869,7 @@ JOIN tbl_dailymilkbooking dmb
     s.rcm
   FROM tbl_dailymilkstatus s
   WHERE s.mappedpartnerid IS NOT NULL
+    AND s.dailymilkbookingid = @dailymilkbookingid
 ),
 existing_max AS (
   SELECT
@@ -897,10 +931,6 @@ WHERE s.orderid IS NULL;
     }
 
 
-
-    if (result.recordset[0].affected === 0) {
-      return res.status(404).json({ message: 'Daily milk booking not found with the provided transid.' });
-    }
 
     res.json({ message: 'Daily milk booking updated successfully.' });
 

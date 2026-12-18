@@ -195,22 +195,27 @@ const Products_New_Screen = () => {
     setLoading(true, "Uploading Product Image…");
     let imagePath = "";
     const hasNewImage = Boolean(fileInfo);
-    let uploadFailed = false;
 
     try {
       if (fileInfo) {
         const uploadRes = await API.UPLOAD("FileUpload", fileInfo, {
           path: "Product Images",
         });
-        imagePath = uploadRes.virtualPath;
+        imagePath = uploadRes?.virtualPath;
+        if (!imagePath) {
+          throw new Error("Image upload did not return a saved path.");
+        }
         setFileInfo(null);
       } else {
         imagePath = productdata?.imageurl || null;
       }
     } catch (err) {
       console.error("Upload error:", err);
-      uploadFailed = true;
       Toaster.errortop("Image upload failed");
+      // Do not save the rest of the form after a replacement upload fails.
+      // In particular, never allow the fallback value to replace a valid
+      // image on an existing product.
+      return;
     } finally {
       setLoading(false);
     }
@@ -241,9 +246,8 @@ const Products_New_Screen = () => {
       };
 
       // Product edits must not overwrite an existing image when no replacement
-      // was selected or the replacement upload failed. New products retain the
-      // existing no-image fallback behavior.
-      if (!isedit || (hasNewImage && !uploadFailed)) {
+      // was selected. New products retain the existing no-image fallback.
+      if (!isedit || hasNewImage) {
         payload.imageurl = imagePath || "No Image Uploaded";
       }
 

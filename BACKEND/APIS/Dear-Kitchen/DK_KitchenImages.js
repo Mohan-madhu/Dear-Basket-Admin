@@ -3,7 +3,7 @@ const router = express.Router();
 const { pool, poolConnect, sql } = require('../../../config/db_dearbasket');
 
 // GET all kitchen images for a kitchen
-// Include `isactive` in the response so frontend can show current status
+// Customer/detail API: inactive images must never be exposed here.
 router.get('/:kitchenid', async (req, res, next) => {
   try {
     await poolConnect;
@@ -19,6 +19,7 @@ router.get('/:kitchenid', async (req, res, next) => {
           isactive
         FROM tbl_dk_kitchenimages
         WHERE kitchenid = @kitchenid
+          AND ISNULL(isactive, 1) = 1
         ORDER BY sortorder ASC;
       `);
     res.json({ Response: result.recordset });

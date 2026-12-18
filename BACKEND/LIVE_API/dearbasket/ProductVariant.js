@@ -8,6 +8,20 @@ const normalizeSku = (value) => {
   return sku;
 };
 
+const parseNonNegativePrice = (value) => {
+  const text = String(value ?? '').trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(text)) return null;
+  const parsed = Number(text);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+};
+
+const parseNonNegativeInteger = (value) => {
+  const text = String(value ?? '').trim();
+  if (!/^\d+$/.test(text)) return null;
+  const parsed = Number(text);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+};
+
 // GET all Product Variants
 router.get('/', async (req, res, next) => {
   try {
@@ -193,15 +207,19 @@ router.post('/', async (req, res, next) => {
       });
     }
 
-    if (isNaN(parseFloat(baseprice)) || isNaN(parseFloat(sellingprice))) {
+    const parsedBaseprice = parseNonNegativePrice(baseprice);
+    const parsedSellingprice = parseNonNegativePrice(sellingprice);
+    const parsedStockquantity = stockquantity === undefined ? 0 : parseNonNegativeInteger(stockquantity);
+
+    if (parsedBaseprice === null || parsedSellingprice === null) {
       return res.status(400).json({
         message: 'Base price and selling price must be valid numbers.',
       });
     }
 
-    if (parseFloat(baseprice) < 0 || parseFloat(sellingprice) < 0) {
+    if (parsedStockquantity === null) {
       return res.status(400).json({
-        message: 'Prices cannot be negative.',
+        message: 'Stock quantity must be a valid non-negative integer.',
       });
     }
 
@@ -242,10 +260,10 @@ router.post('/', async (req, res, next) => {
       .input('weight', sql.Decimal(10, 2), weight || null)
       .input('dimensions', sql.NVarChar(50), dimensions || null)
       .input('packsize', sql.Int, packsize !== undefined ? packsize : 1)
-      .input('baseprice', sql.Decimal(10, 2), baseprice)
-      .input('sellingprice', sql.Decimal(10, 2), sellingprice)
+      .input('baseprice', sql.Decimal(10, 2), parsedBaseprice)
+      .input('sellingprice', sql.Decimal(10, 2), parsedSellingprice)
       .input('discountpercentage', sql.Decimal(5, 2), discountpercentage !== undefined ? discountpercentage : 0)
-      .input('stockquantity', sql.Int, stockquantity !== undefined ? stockquantity : 0)
+      .input('stockquantity', sql.Int, parsedStockquantity)
       .input('minstocklevel', sql.Int, minstocklevel !== undefined ? minstocklevel : 5)
       .input('maxorderquantity', sql.Int, maxorderquantity !== undefined ? maxorderquantity : 10)
       .input('isactive', sql.Bit, isactive !== undefined ? isactive : true)
@@ -327,18 +345,22 @@ router.put('/', async (req, res, next) => {
       req.body.sku = normalizedSku;
     }
 
-    if (
-      req.body.baseprice !== undefined &&
-      (isNaN(parseFloat(req.body.baseprice)) || parseFloat(req.body.baseprice) < 0)
-    ) {
-      return res.status(400).json({ message: 'Base price must be a valid positive number.' });
+    const numericValues = {};
+    for (const field of ['baseprice', 'sellingprice']) {
+      if (req.body[field] !== undefined) {
+        const parsed = parseNonNegativePrice(req.body[field]);
+        if (parsed === null) {
+          return res.status(400).json({ message: `${field} must be a valid non-negative number with at most 2 decimals.` });
+        }
+        numericValues[field] = parsed;
+      }
     }
-
-    if (
-      req.body.sellingprice !== undefined &&
-      (isNaN(parseFloat(req.body.sellingprice)) || parseFloat(req.body.sellingprice) < 0)
-    ) {
-      return res.status(400).json({ message: 'Selling price must be a valid positive number.' });
+    if (req.body.stockquantity !== undefined) {
+      const parsed = parseNonNegativeInteger(req.body.stockquantity);
+      if (parsed === null) {
+        return res.status(400).json({ message: 'Stock quantity must be a valid non-negative integer.' });
+      }
+      numericValues.stockquantity = parsed;
     }
 
     const updates = [];
@@ -349,36 +371,37 @@ router.put('/', async (req, res, next) => {
     allowedFields.forEach((field) => {
       if (req.body[field] !== undefined) {
         updates.push(`${field} = @${field}`);
+        const value = numericValues[field] ?? req.body[field];
 
         switch (field) {
           case 'variantname':
-            request.input(field, sql.NVarChar(100), req.body[field]);
+            request.input(field, sql.NVarChar(100), value);
             break;
           case 'sku':
-            request.input(field, sql.NVarChar(50), req.body[field]);
+            request.input(field, sql.NVarChar(50), value);
             break;
           case 'weight':
           case 'baseprice':
           case 'sellingprice':
-            request.input(field, sql.Decimal(10, 2), req.body[field]);
+            request.input(field, sql.Decimal(10, 2), value);
             break;
           case 'discountpercentage':
-            request.input(field, sql.Decimal(5, 2), req.body[field]);
+            request.input(field, sql.Decimal(5, 2), value);
             break;
           case 'dimensions':
-            request.input(field, sql.NVarChar(50), req.body[field]);
+            request.input(field, sql.NVarChar(50), value);
             break;
           case 'packsize':
           case 'stockquantity':
           case 'minstocklevel':
           case 'maxorderquantity':
-            request.input(field, sql.Int, req.body[field]);
+            request.input(field, sql.Int, value);
             break;
           case 'isactive':
-            request.input(field, sql.Bit, req.body[field]);
+            request.input(field, sql.Bit, value);
             break;
           default:
-            request.input(field, sql.VarChar(sql.MAX), req.body[field]);
+            request.input(field, sql.VarChar(sql.MAX), value);
         }
       }
     });
@@ -423,7 +446,7 @@ router.put('/stock', async (req, res, next) => {
       });
     }
 
-    if (isNaN(parseInt(stockquantity, 10)) || parseInt(stockquantity, 10) < 0) {
+    if (parseNonNegativeInteger(stockquantity) === null) {
       return res.status(400).json({
         message: 'Stock quantity must be a valid non-negative integer.',
       });
@@ -431,7 +454,7 @@ router.put('/stock', async (req, res, next) => {
 
     const result = await pool.request()
       .input('variantid', sql.VarChar(sql.MAX), variantid)
-      .input('stockquantity', sql.Int, stockquantity)
+      .input('stockquantity', sql.Int, parseNonNegativeInteger(stockquantity))
       .input('luu', sql.VarChar(sql.MAX), luu)
       .query(`
         UPDATE tbl_productvariants
@@ -513,8 +536,7 @@ router.put('/bulkstock', async (req, res, next) => {
       }
 
       if (
-        isNaN(parseInt(variant.stockquantity, 10)) ||
-        parseInt(variant.stockquantity, 10) < 0
+        parseNonNegativeInteger(variant.stockquantity) === null
       ) {
         return res.status(400).json({
           message: 'All stock quantities must be valid non-negative integers.',
@@ -531,7 +553,7 @@ router.put('/bulkstock', async (req, res, next) => {
       const stockRequest = new sql.Request(transaction);
       const result = await stockRequest
         .input('variantid', sql.VarChar(sql.MAX), variant.variantid)
-        .input('stockquantity', sql.Int, variant.stockquantity)
+        .input('stockquantity', sql.Int, parseNonNegativeInteger(variant.stockquantity))
         .input('luu', sql.VarChar(sql.MAX), luu)
         .query(`
           UPDATE tbl_productvariants

@@ -78,6 +78,18 @@ const validateStatusAccess = ({ role, status }) => {
   return null;
 };
 
+const ADMIN_ONLY_FIELDS = new Set([
+  'userid', 'kitchenid', 'mappedpartnerid', 'slotid', 'mealtypeid',
+  'itemtotal', 'deliverycharge', 'tax', 'totalamount', 'paymentmode',
+  'paymentstatus', 'rejectionreason', 'partnerpayoutapplicationid',
+  'partnerpayoutapplicationstatus', 'partnerpayoutpaid', 'orderdata',
+]);
+
+const CUSTOMER_FIELDS = new Set([
+  'deliverydate', 'deliveryaddress', 'deliverycity', 'deliverystate',
+  'deliverypincode', 'latitude', 'longitude', 'specialinstructions',
+]);
+
 const addStatusTrackingUpdates = ({ updates, request, status, actor }) => {
   const config = STATUS_TRACKING[String(status || '').trim()];
   if (!config) return;
@@ -350,6 +362,7 @@ router.put('/', async (req, res, next) => {
     const id = req.body.orderid;
     const nextStatus = req.body.orderstatus;
     const actor = req.body.statusactorname || req.body.statusactorid || req.body.luu || req.body.updatedby || req.body.mappedpartnerid || 'System';
+    const role = normalizeRole(req.body.statusactorrole);
     const statusGuard = getStatusUpdateGuard({
       body: req.body,
       status: nextStatus,
@@ -359,7 +372,7 @@ router.put('/', async (req, res, next) => {
     }
 
     const accessError = validateStatusAccess({
-      role: req.body.statusactorrole,
+      role,
       status: nextStatus,
     });
     if (accessError) {
@@ -367,6 +380,23 @@ router.put('/', async (req, res, next) => {
     }
 
     const fields = ['userid', 'kitchenid', 'mappedpartnerid', 'slotid', 'mealtypeid', 'deliverydate', 'deliveryaddress', 'deliverycity', 'deliverystate', 'deliverypincode', 'latitude', 'longitude', 'specialinstructions', 'itemtotal', 'deliverycharge', 'tax', 'totalamount', 'paymentmode', 'paymentstatus', 'orderstatus', 'rejectionreason', 'partnerpayoutapplicationid', 'partnerpayoutapplicationstatus', 'partnerpayoutpaid', 'orderdata', 'luu'];
+    const requestedFields = fields.filter((field) => req.body[field] != null);
+    const hasAdminOnlyField = requestedFields.some((field) => ADMIN_ONLY_FIELDS.has(field));
+    if (hasAdminOnlyField && role !== 'ADMIN') {
+      return res.status(403).json({ message: 'Only an administrator may change order ownership, totals, payment, payout, or order data.' });
+    }
+    if (role === 'USER' && requestedFields.some((field) => !CUSTOMER_FIELDS.has(field) && field !== 'orderstatus' && field !== 'luu')) {
+      return res.status(403).json({ message: 'Customers may only update delivery details and place an order.' });
+    }
+    if (!role && requestedFields.length > 0) {
+      return res.status(403).json({ message: 'A valid Dear Kitchen actor role is required for order updates.' });
+    }
+    if (role === 'KITCHENPARTNER' && requestedFields.some((field) => !['orderstatus', 'luu'].includes(field))) {
+      return res.status(403).json({ message: 'Kitchen partners may only update order status.' });
+    }
+    if (role === 'DELIVERYPARTNER' && requestedFields.some((field) => !['orderstatus', 'luu'].includes(field))) {
+      return res.status(403).json({ message: 'Delivery partners may only update delivery status.' });
+    }
     const updates = [];
     const request = pool.request();
     request.input('orderid', sql.VarChar, id);
@@ -421,6 +451,9 @@ router.put('/', async (req, res, next) => {
 // DELETE order by orderid in body
 router.delete('/', async (req, res, next) => {
   try {
+    if (normalizeRole(req.body.statusactorrole) !== 'ADMIN') {
+      return res.status(403).json({ message: 'Only an administrator may delete a Dear Kitchen order.' });
+    }
     const id = req.body.orderid;
     await poolConnect;
     const result = await pool.request()

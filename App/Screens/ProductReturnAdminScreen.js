@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Modal,
   RefreshControl,
   ScrollView,
@@ -199,25 +200,46 @@ const ProductReturnAdminScreen = ({ navigation }) => {
     }
   };
 
-  const runRefundSuccessCash = async () => {
+  const runRefundSuccess = async (refundMethod) => {
     if (!selectedReturn?.returnid) return;
     const amount = num(selectedDetail?.Header?.totalreturnamount || selectedReturn?.totalreturnamount);
+    if (!refundMethod || amount <= 0) {
+      Toaster.errortop('Refund method and amount are required');
+      return;
+    }
     try {
       await API.PUT('ProductReturn/admin/refund', {
         returnid: selectedReturn.returnid,
-        refundmethod: 'Cash',
+        // Use the customer's selected preference.  Never silently turn a
+        // bank/UPI refund into cash when recording the success.
+        refundmethod: refundMethod,
         refundamount: amount,
         paymentstatus: 'Success',
-        cashpaidby: userName,
+        ...(refundMethod === 'Cash' ? { cashpaidby: userName } : {}),
         luu: userName,
       });
-      Toaster.successtop('Refund marked as success');
+      Toaster.successtop(`Refund marked as success (${refundMethod})`);
       await Promise.all([fetchReturns(), fetchSummary()]);
       await openDetails(selectedReturn);
     } catch (error) {
       console.error(error);
       Toaster.errortop('Refund update failed');
     }
+  };
+
+  const confirmRefundSuccess = (refundMethod) => {
+    if (!refundMethod) {
+      Toaster.errortop('Refund method is not available');
+      return;
+    }
+    Alert.alert(
+      'Confirm refund',
+      `Mark ₹${num(selectedDetail?.Header?.totalreturnamount || selectedReturn?.totalreturnamount)} as successful via ${refundMethod}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Confirm', onPress: () => runRefundSuccess(refundMethod) },
+      ]
+    );
   };
 
   const visibleReturns = useMemo(() => {
@@ -249,6 +271,7 @@ const ProductReturnAdminScreen = ({ navigation }) => {
     const s = String(value).trim();
     return s ? s : 'N/A';
   };
+  const selectedRefundMethod = getRefundField('refundmethod', 'refundMethod');
   const statusHistory = Array.isArray(selectedDetail?.StatusHistory) ? selectedDetail.StatusHistory : [];
   const sortedStatusHistory = [...statusHistory].sort(
     (a, b) => getTs(a?.changedtime) - getTs(b?.changedtime)
@@ -621,8 +644,10 @@ const ProductReturnAdminScreen = ({ navigation }) => {
                 ) : null}
 
                 {currentStatus === 'RefundInitiated' ? (
-                  <TouchableOpacity onPress={runRefundSuccessCash} className="mt-2 bg-green-600 py-2 rounded-xl">
-                    <Text className="text-white text-center font-semibold text-xs">Mark Refund Success (Cash)</Text>
+                  <TouchableOpacity onPress={() => confirmRefundSuccess(selectedRefundMethod)} className="mt-2 bg-green-600 py-2 rounded-xl">
+                    <Text className="text-white text-center font-semibold text-xs">
+                      Mark Refund Success ({selectedRefundMethod || 'method required'})
+                    </Text>
                   </TouchableOpacity>
                 ) : null}
 

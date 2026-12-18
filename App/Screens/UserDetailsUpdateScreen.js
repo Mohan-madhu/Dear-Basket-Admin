@@ -60,19 +60,16 @@ export default function UserDetailsUpdateScreen({ navigation }) {
   });
 
   const getUserDetailsFromApi = async (id) => {
-    try {
-      return await API.GET(`user/user-details/${id}`);
-    } catch {
-      return await API.GET(`USER/user-details/${id}`);
-    }
+    // Express routes are case-insensitive by default. Do not retry a GET here:
+    // API.GET may return cached data, and a catch-all casing fallback can hide
+    // the original connectivity/server error.
+    return API.GET_FRESH(`user/user-details/${id}`);
   };
 
   const updateUserDetailsInApi = async (payload) => {
-    try {
-      return await API.PUT("user/user-details", payload);
-    } catch {
-      return await API.PUT("USER/user-details", payload);
-    }
+    // A PUT must not be retried merely because it failed. The request may have
+    // reached the server even when the client did not receive its response.
+    return API.PUT("user/user-details", payload);
   };
 
   const fetchUserDetails = async () => {
@@ -172,8 +169,9 @@ export default function UserDetailsUpdateScreen({ navigation }) {
         !res ||
         res.Status === false ||
         res.status === false ||
-        responseRows === false ||
-        (Array.isArray(responseRows) && responseRows.length === 0)
+        res.Success === false ||
+        res.success === false ||
+        responseRows === false
       ) {
         throw new Error(res?.Message || res?.message || "The server did not confirm the update.");
       }
@@ -181,6 +179,9 @@ export default function UserDetailsUpdateScreen({ navigation }) {
       const existing = (await Storage.getData("DATA")) || {};
       const merged = {
         ...existing,
+        // Keep the identity available even when DATA was unavailable and the
+        // screen had to fall back to the standalone USERID value.
+        transid: existing.transid || userid,
         name: payload.name,
         mobile: payload.mobile,
         latitude: payload.latitude,
@@ -194,8 +195,12 @@ export default function UserDetailsUpdateScreen({ navigation }) {
       await Storage.storeData("DATA", merged);
       await Storage.storeData("USER", payload.name);
 
-      Toaster.successtop(res?.Message || "User details updated successfully");
-      Alert.alert("Success", "Your details were updated successfully.");
+      const successMessage =
+        (typeof res?.Message === "string" && res.Message.trim()) ||
+        (typeof res?.message === "string" && res.message.trim()) ||
+        "User details updated successfully";
+      Toaster.successtop("Success", successMessage);
+      Alert.alert("Success", successMessage);
     } catch (error) {
       console.error("Update user details error:", error);
       Alert.alert("Error", getUserFacingErrorMessage(error, "Failed to update user details"));

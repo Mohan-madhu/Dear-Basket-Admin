@@ -16,6 +16,13 @@ const ALLOWED_STATUS_TRANSITIONS = new Set([
   'Refunded',
   'Closed',
 ]);
+const RETURN_STATUS_FLOW = new Map([
+  ['Requested', new Set(['Approved', 'Rejected', 'Closed'])], ['Approved', new Set(['PickupScheduled'])],
+  ['PickupScheduled', new Set(['PickedUp'])], ['PickedUp', new Set(['ReceivedAtHub'])],
+  ['ReceivedAtHub', new Set(['QCInProgress'])], ['QCInProgress', new Set(['RefundInitiated'])],
+  ['RefundInitiated', new Set(['Refunded'])], ['Refunded', new Set(['Closed'])],
+  ['Rejected', new Set()], ['Closed', new Set()],
+]);
 
 const getOrderById = async (productorderid) => {
   const result = await pool
@@ -695,7 +702,14 @@ router.put('/admin/review', async (req, res, next) => {
       return res.status(400).json({ message: 'returnid, action, luu are required.' });
     }
 
-    const status = String(action).toUpperCase() === 'APPROVE' ? 'Approved' : 'Rejected';
+    const normalizedAction = String(action).trim().toUpperCase();
+    if (!['APPROVE', 'REJECT'].includes(normalizedAction)) return res.status(400).json({ message: 'action must be APPROVE or REJECT.' });
+    const current = await pool.request().input('returnid', sql.UniqueIdentifier, returnid)
+      .query('SELECT TOP 1 returnstatus FROM dbo.tbl_product_returns WHERE returnid = @returnid');
+    const currentStatus = current.recordset?.[0]?.returnstatus;
+    if (!currentStatus) return res.status(404).json({ message: 'Return not found.' });
+    if (currentStatus !== 'Requested') return res.status(409).json({ message: 'Only Requested returns can be approved or rejected.' });
+    const status = normalizedAction === 'APPROVE' ? 'Approved' : 'Rejected';
     const result = await pool
       .request()
       .input('ReturnId', sql.UniqueIdentifier, returnid)
@@ -721,6 +735,11 @@ router.put('/admin/status', async (req, res, next) => {
     if (!ALLOWED_STATUS_TRANSITIONS.has(newstatus)) {
       return res.status(400).json({ message: `Invalid status: ${newstatus}` });
     }
+    const current = await pool.request().input('returnid', sql.UniqueIdentifier, returnid)
+      .query('SELECT TOP 1 returnstatus FROM dbo.tbl_product_returns WHERE returnid = @returnid');
+    const currentStatus = current.recordset?.[0]?.returnstatus;
+    if (!currentStatus) return res.status(404).json({ message: 'Return not found.' });
+    if (!RETURN_STATUS_FLOW.get(currentStatus)?.has(newstatus)) return res.status(409).json({ message: `Invalid status transition from ${currentStatus} to ${newstatus}.` });
 
     const result = await pool
       .request()

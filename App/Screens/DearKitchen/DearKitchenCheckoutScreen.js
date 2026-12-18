@@ -90,8 +90,18 @@ const parseSlotTimeToMinutes = (value) => {
   return hour * 60 + minute;
 };
 
-const getSlotStartMinutes = (slot) =>
-  parseSlotTimeToMinutes(
+const getSlotWindowMinutes = (value) => {
+  const parts = String(value || "").trim().split(/\s*-\s*/);
+  const start = parseSlotTimeToMinutes(parts[0]);
+  if (start == null) return null;
+  if (parts.length === 1) return { start, end: null };
+  const end = parseSlotTimeToMinutes(parts[1]);
+  if (end == null || end <= start) return null;
+  return { start, end };
+};
+
+const getSlotWindow = (slot) =>
+  getSlotWindowMinutes(
     slot?.starttime ||
     slot?.startTime ||
     slot?.fromtime ||
@@ -119,12 +129,14 @@ const isSlotAvailableForDate = (slot, deliveryDate) => {
   const today = getISTDateString();
   if (deliveryDate && deliveryDate !== today) return true;
 
-  const startMinutes = getSlotStartMinutes(slot);
-  if (startMinutes == null) return true;
+  const window = getSlotWindow(slot);
+  if (!window) return false;
 
   const now = getISTNow();
   const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
-  return startMinutes >= nowMinutes;
+  // A slot is selectable until its delivery window starts. This preserves the
+  // existing checkout rule while rejecting malformed/non-forward ranges.
+  return window.start >= nowMinutes;
 };
 
 const Field = ({ label, value, onChangeText, placeholder, keyboardType = "default", editable = true }) => (
@@ -165,6 +177,7 @@ export default function DearKitchenCheckoutScreen() {
   const [loading, setLoading] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const checkoutOrderIdRef = useRef(null);
+  const checkoutInFlightRef = useRef(false);
   const [userData, setUserData] = useState(null);
   const [kitchenDetail, setKitchenDetail] = useState(null);
   const [selectedMealTypeId, setSelectedMealTypeId] = useState(null);
@@ -235,7 +248,7 @@ export default function DearKitchenCheckoutScreen() {
         const aAvailable = isSlotAvailableForDate(a, selectedDeliveryDate);
         const bAvailable = isSlotAvailableForDate(b, selectedDeliveryDate);
         if (aAvailable === bAvailable) {
-          return (getSlotStartMinutes(a) ?? 0) - (getSlotStartMinutes(b) ?? 0);
+          return (getSlotWindow(a)?.start ?? 0) - (getSlotWindow(b)?.start ?? 0);
         }
         return aAvailable ? -1 : 1;
       }),
@@ -359,7 +372,10 @@ export default function DearKitchenCheckoutScreen() {
   };
 
   const placeOrder = async () => {
-    if (placingOrder) return;
+    // State updates are asynchronous, so two rapid taps can otherwise enter
+    // this function before `placingOrder` becomes true. Keep the same
+    // idempotency key and serialize the client request as well.
+    if (placingOrder || checkoutInFlightRef.current) return;
 
     const validationError = validate();
     if (validationError) {
@@ -371,6 +387,8 @@ export default function DearKitchenCheckoutScreen() {
       Alert.alert("Online payment required", "Please use Razorpay. Cash on Delivery is coming soon.");
       return;
     }
+
+    checkoutInFlightRef.current = true;
 
     // Keep the same id while this checkout remains in progress. If the
     // response is lost and the customer retries, the server can return the
@@ -513,6 +531,7 @@ export default function DearKitchenCheckoutScreen() {
       console.error("Dear Kitchen checkout error:", error);
       Alert.alert("Checkout", getUserFacingErrorMessage(error, "Failed to place order."));
     } finally {
+      checkoutInFlightRef.current = false;
       setPlacingOrder(false);
       setGlobalLoading(false);
     }

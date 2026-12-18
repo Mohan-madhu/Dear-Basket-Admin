@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { getImageUrl } from '../../config';
 import {
   View,
@@ -46,10 +46,33 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
   const [refundIfscCode, setRefundIfscCode] = useState('');
   const [cancelReason, setCancelReason] = useState('');
   const [isCancelling, setIsCancelling] = useState(false);
+  // Keep the guard local to this order. The ref closes the small window before
+  // React renders the state update, while the state drives the disabled UI.
+  const inFlightActionsRef = useRef(new Set());
+  const [inFlightActions, setInFlightActions] = useState({});
   const [ROLE, setROLE] = useState('');
   const [USER, setUSER] = useState('');
   const { setLoading } = useLoading();
   const log = createLogger('OrderCard');
+
+  const beginAction = (action) => {
+    if (inFlightActionsRef.current.has(action)) return false;
+    inFlightActionsRef.current.add(action);
+    setInFlightActions((current) => ({ ...current, [action]: true }));
+    return true;
+  };
+
+  const endAction = (action) => {
+    inFlightActionsRef.current.delete(action);
+    setInFlightActions((current) => {
+      const next = { ...current };
+      delete next[action];
+      return next;
+    });
+  };
+
+  const isSavingAction = (action) => Boolean(inFlightActions[action]);
+  const isSaving = Object.keys(inFlightActions).length > 0;
 
   const MILK_CAN_STATUS_OPTIONS = [
     {
@@ -129,6 +152,39 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
     setHasNewUpdates(false);
   };
 
+  const getResponseFailureMessage = (response, fallback) => {
+    if (!response) return fallback;
+
+    const status = response.Status ?? response.status;
+    const result = response.Response ?? response.response;
+    const success = response.Success ?? response.success;
+    const hasErrorValue = (value) =>
+      value === true ||
+      (typeof value === 'string' && value.trim().length > 0) ||
+      (value && typeof value === 'object');
+    const hasFailureFlag =
+      status === false ||
+      result === false ||
+      success === false ||
+      (typeof success === 'string' && /^(error|failed|failure|false)$/i.test(success)) ||
+      hasErrorValue(response.error) ||
+      hasErrorValue(response.Error) ||
+      (typeof status === 'string' && /^(error|failed|failure|false)$/i.test(status)) ||
+      (typeof result === 'string' && /^(error|failed|failure|false)$/i.test(result));
+
+    if (!hasFailureFlag) return null;
+
+    return (
+      response.Message ||
+      response.message ||
+      response.error?.message ||
+      response.error ||
+      response.Error?.message ||
+      response.Error ||
+      fallback
+    );
+  };
+
   const getStatusButtonConfig = (status) => {
     switch (status) {
       case 'Confirmed':
@@ -145,6 +201,9 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
   };
 
   const handleMilkDelivery = async (containerReturned = 1, notes = '') => {
+    const action = 'status:Delivered';
+    if (!beginAction(action)) return;
+
     try {
       setLoading(true, 'Marking milk as delivered...');
       const USERDATA = await Storage.getData('DATA');
@@ -158,6 +217,8 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
       };
 
       const response = await API.PUT('DailyMilkStatus', payload);
+      const failureMessage = getResponseFailureMessage(response, 'Milk delivery was not accepted by the server.');
+      if (failureMessage) throw new Error(failureMessage);
 
       Alert.alert('Success', response.message || 'Milk delivered successfully!');
 
@@ -166,9 +227,10 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
       }
     } catch (error) {
       log('Error delivering milk:', error);
-      Alert.alert('Error', 'Failed to mark milk as delivered');
+      Alert.alert('Error', getUserFacingErrorMessage(error, 'Failed to mark milk as delivered'));
     } finally {
       setLoading(false);
+      endAction(action);
     }
   };
 
@@ -180,6 +242,9 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
       await handleMilkDelivery(1, '');
       return;
     }
+
+    const action = `status:${newStatus}`;
+    if (!beginAction(action)) return;
 
     try {
       setLoading(true, `Updating order to ${newStatus}...`);
@@ -213,6 +278,8 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
       }
 
       const response = await API.PUT(`ProductOrder/${endpoint}`, payload);
+      const failureMessage = getResponseFailureMessage(response, `Order status was not updated to ${newStatus}.`);
+      if (failureMessage) throw new Error(failureMessage);
 
       Alert.alert('Success', response.message || `Order status updated to ${newStatus}`);
 
@@ -221,15 +288,18 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
       }
     } catch (error) {
       log('Error updating order status:', error);
-      Alert.alert('Error', 'Failed to update order status');
+      Alert.alert('Error', getUserFacingErrorMessage(error, 'Failed to update order status'));
     } finally {
       setLoading(false);
+      endAction(action);
     }
   };
 
   const cancelOrder = async () => {
-    if (isCancelling) return;
+    const action = 'cancel';
+    if (isCancelling || !beginAction(action)) return;
     if (!cancelReason.trim()) {
+      endAction(action);
       Alert.alert('Error', 'Please provide a cancellation reason');
       return;
     }
@@ -247,9 +317,8 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
 
       const response = await API.PUT('ProductOrder/cancel', payload);
 
-      if (!response || response.Status === false || response.status === false) {
-        throw new Error(response?.Message || response?.message || 'Cancellation was not accepted.');
-      }
+      const failureMessage = getResponseFailureMessage(response, 'Cancellation was not accepted.');
+      if (failureMessage) throw new Error(failureMessage);
       Alert.alert('Success', response.message || response.Message || 'Order cancelled successfully');
       setShowCancelModal(false);
       setCancelReason('');
@@ -259,10 +328,11 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
       }
     } catch (error) {
       log('Error cancelling order:', error);
-      Alert.alert('Error', 'Failed to cancel order');
+      Alert.alert('Error', getUserFacingErrorMessage(error, 'Failed to cancel order'));
     } finally {
       setIsCancelling(false);
       setLoading(false);
+      endAction(action);
     }
   };
 
@@ -275,6 +345,9 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
 
   const normalizeOrderItem = (item, index) => {
     const product = item?.product || {};
+    const isKitchenOrder =
+      Number(order?.isdailymilkuser) === 4 ||
+      String(order?.order_type || order?.ordertype || '').toLowerCase() === 'kitchen_order';
     const quantity = Number(item?.orderquantity ?? item?.quantity ?? 1) || 1;
     const price = Number(item?.price ?? item?.sellingprice ?? product?.price ?? product?.sellingprice ?? 0) || 0;
     const amount = Number(item?.lineamount ?? item?.amount ?? item?.totalamount);
@@ -282,22 +355,30 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
     return {
       ...item,
       id: item?.id || item?.itemid || item?.productid || item?.variantid || `${order?.productorderid || 'order'}-${index}`,
-      productname:
-        item?.productname ||
-        item?.itemname ||
-        item?.name ||
-        product?.productname ||
-        product?.itemname ||
-        product?.name ||
-        'Item',
-      variantname:
-        item?.variantname ||
-        item?.mealtypename ||
-        item?.categoryname ||
-        product?.variantname ||
-        product?.unit ||
-        product?.categoryname ||
-        '',
+      // Dear Kitchen snapshots use productname for the kitchen and
+      // variantname/itemname for the ordered dish. Keep the stored snapshot
+      // intact, but expose the dish as the item-card name.
+      kitchenname: isKitchenOrder
+        ? item?.kitchenname || item?.kitchen_name || item?.productname || item?.kitchen?.kitchenname || ''
+        : item?.kitchenname || item?.kitchen_name || '',
+      productname: isKitchenOrder
+        ? item?.itemname || item?.dishname || item?.dish_name || item?.name || item?.variantname || product?.itemname || 'Item'
+        : item?.productname ||
+          item?.itemname ||
+          item?.name ||
+          product?.productname ||
+          product?.itemname ||
+          product?.name ||
+          'Item',
+      variantname: isKitchenOrder
+        ? item?.mealtypename || item?.slotname || item?.slottime || ''
+        : item?.variantname ||
+          item?.mealtypename ||
+          item?.categoryname ||
+          product?.variantname ||
+          product?.unit ||
+          product?.categoryname ||
+          '',
       orderquantity: quantity,
       price,
       amount: Number.isFinite(amount) ? amount : price * quantity,
@@ -938,7 +1019,9 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
           {buttonConfig && (
             <TouchableOpacity
               onPress={onStatusPress}
+              disabled={isSaving}
               className={`flex-1 ${buttonConfig.color} py-2 px-2 mx-1 rounded-xl flex-row items-center justify-center`}
+              style={isSaving ? { opacity: 0.6 } : undefined}
               activeOpacity={0.85}
             >
               <Icon name={buttonConfig.icon} size={14} color="white" />
@@ -948,7 +1031,9 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
 
           <TouchableOpacity
             onPress={() => setShowCancelModal(true)}
+            disabled={isSaving}
             className="flex-1 bg-red-600 py-2 px-2 mx-1 rounded-xl flex-row items-center justify-center"
+            style={isSaving ? { opacity: 0.6 } : undefined}
             activeOpacity={0.85}
           >
             <Icon name="cancel" size={14} color="white" />
@@ -983,6 +1068,13 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
   };
 
   const TYPE_STYLES = {
+    'Daily Milk Subscription': {
+      bgColor: '#ecfeff',
+      textColor: '#0e7490',
+      borderColor: '#a5f3fc',
+      icon: 'calendar-clock',
+      label: 'Daily Milk Subscription',
+    },
     'Demo Daily Milk': {
       bgColor: '#fffbeb',
       textColor: '#b45309',
@@ -1232,6 +1324,14 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
       type = 'Unknown';
   }
 
+  // User order history includes subscription bookings in the same response as
+  // delivery orders. Keep the explicit backend discriminator visible so a
+  // booking is not mistaken for a Daily Milk grocery order.
+  const isDailyMilkSubscription =
+    String(order?.order_type || order?.ordertype || '').toLowerCase() ===
+    'dailymilk_subscription';
+  if (isDailyMilkSubscription) type = 'Daily Milk Subscription';
+
   const style = getOrderColor(type);
   const statusStyle = getStatusStyle();
   const paymentBadge = getPaymentBadge();
@@ -1358,7 +1458,9 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
   const submitReturnRequest = async () => {
     if (isSubmittingReturn) return;
 
-    const selectedItems = orderItems.filter((_, index) => returnSelections[index]);
+    const selectedItems = orderItems
+      .map((item, index) => ({ item, index }))
+      .filter(({ index }) => returnSelections[index]);
     if (selectedItems.length === 0) {
       Alert.alert('Select Products', 'Please select at least one product to return.');
       return;
@@ -1392,7 +1494,7 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
       setIsSubmittingReturn(true);
       setLoading(true, 'Submitting return request...');
 
-      const items = selectedItems.map((item) => {
+      const items = selectedItems.map(({ item, index }) => {
         const orderedqty = Number(item?.orderquantity || 1);
         const unitprice = Number(item?.price || 0);
         const returnqty = Math.min(orderedqty, Math.max(1, Number(returnQuantities[index] || orderedqty)));
@@ -1436,7 +1538,10 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
         rcu: USER || order?.name || order?.userid || 'USER',
       };
 
-      const response = await API.PUT('ProductReturn', payload);
+      // Return creation is a POST. Do not retry it through another verb: a
+      // timeout can happen after the server has committed the request, and a
+      // PUT -> POST fallback would create a second return.
+      const response = await API.POST('ProductReturn', payload);
       if (!response || response.Status === false || response.status === false) {
         throw new Error(response?.Message || response?.message || 'Return request was not accepted.');
       }
@@ -1557,9 +1662,9 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
             {order?.name || 'Unknown User'}
           </Text>
           <Text className="text-[11px] text-gray-500 mt-0.5" numberOfLines={1}>
-            {formatDate(order?.ordertime || order?.orderpalcedtime || order?.orderplacedtime)} • {order?.isdailymilkuser === 2 ? 'Demo' : `${totalItems} item${totalItems !== 1 ? 's' : ''}`} • {order?.isdailymilkuser === 2 ? 'Demo Order' : `₹${formatMoney(totalAmount)}`}
+            {formatDate(order?.ordertime || order?.orderpalcedtime || order?.orderplacedtime)} • {isDailyMilkSubscription ? `${formatDecimal(order?.quantity)} L subscription` : order?.isdailymilkuser === 2 ? 'Demo' : `${totalItems} item${totalItems !== 1 ? 's' : ''}`} • {order?.isdailymilkuser === 2 ? 'Demo Order' : `₹${formatMoney(totalAmount)}`}
           </Text>
-          {milkOrderSummary ? (
+           {milkOrderSummary ? (
             <View className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-2">
               <View className="flex-row items-center justify-between">
                 <View className="flex-row items-center flex-1">
@@ -1572,7 +1677,7 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
                   <Text className="text-xs font-extrabold text-amber-900">
                     {formatMilkQty(milkOrderSummary.total)}
                   </Text>
-                ) : null}
+            ) : null}
               </View>
 
               <View className="flex-row flex-wrap mt-1.5">
@@ -1582,7 +1687,7 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
                       Milk {formatMilkQty(milkOrderSummary.regular)}
                     </Text>
                   </View>
-                ) : null}
+           ) : null}
                 {milkOrderSummary.extra > 0 ? (
                   <View className="bg-orange-100 border border-orange-200 px-2 py-0.5 rounded-full mr-1.5 mb-1">
                     <Text className="text-[10px] font-bold text-orange-700">
@@ -1602,6 +1707,21 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
                 {!milkOrderSummary.isCancelled && milkOrderSummary.received ? (
                   <DailyMilkCanStatusBadge value={milkOrderSummary.cansReturned} compact />
                 ) : null}
+              </View>
+            </View>
+          ) : null}
+          {isDailyMilkSubscription ? (
+            <View className="flex-row items-center bg-cyan-50 border border-cyan-200 rounded-xl px-3 py-2 mt-2">
+              <Icon name="calendar-clock" size={15} color="#0E7490" />
+              <View className="flex-1 ml-2">
+                <Text className="text-[10px] font-bold text-cyan-700 uppercase">
+                  Subscription period
+                </Text>
+                <Text className="text-[11px] font-semibold text-gray-800 mt-0.5">
+                  {formatDeliveryDate(order?.bookingstartdate) || 'Start date unavailable'}
+                  {' – '}
+                  {formatDeliveryDate(order?.bookingenddate) || 'End date unavailable'}
+                </Text>
               </View>
             </View>
           ) : null}
@@ -1723,8 +1843,13 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
                       />
 
                       <View className="flex-1">
-                        <Text className="text-sm font-semibold text-gray-900" numberOfLines={1}>
-                          {item.productname}
+                         {isKitchenTypeOrder && item.kitchenname ? (
+                           <Text className="text-[10px] font-semibold text-pink-700" numberOfLines={1}>
+                             {item.kitchenname}
+                           </Text>
+                         ) : null}
+                         <Text className="text-sm font-semibold text-gray-900" numberOfLines={1}>
+                           {item.productname}
                         </Text>
 
                         {item.variantname ? (
@@ -1861,10 +1986,13 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
 
               <TouchableOpacity
                 onPress={cancelOrder}
-                className="flex-1 bg-red-600 py-3 rounded-2xl ml-2"
+                disabled={isCancelling || isSavingAction('cancel')}
+                className={`flex-1 bg-red-600 py-3 rounded-2xl ml-2 ${isCancelling ? 'opacity-60' : ''}`}
                 activeOpacity={0.85}
               >
-                <Text className="text-white font-semibold text-center">Confirm Cancel</Text>
+                <Text className="text-white font-semibold text-center">
+                  {isCancelling ? 'Cancelling...' : 'Confirm Cancel'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1910,7 +2038,8 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
                   setShowOutForDeliveryWarningModal(false);
                   await updateOrderStatus('Out for Delivery');
                 }}
-                className="flex-1 bg-amber-600 py-3 rounded-2xl ml-2"
+                disabled={isSaving}
+                className={`flex-1 bg-amber-600 py-3 rounded-2xl ml-2 ${isSaving ? 'opacity-60' : ''}`}
                 activeOpacity={0.85}
               >
                 <Text className="text-white font-semibold text-center">Yes, Assign to Me</Text>
@@ -1993,7 +2122,8 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
                   await handleMilkDelivery(milkContainerReturned, milkDeliveryNotes);
                   setShowMilkDeliveryModal(false);
                 }}
-                className="flex-1 bg-green-600 py-3 rounded-2xl ml-2"
+                disabled={isSaving}
+                className={`flex-1 bg-green-600 py-3 rounded-2xl ml-2 ${isSaving ? 'opacity-60' : ''}`}
                 activeOpacity={0.85}
               >
                 <Text className="text-white font-semibold text-center">Mark Delivered</Text>

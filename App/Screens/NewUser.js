@@ -82,6 +82,8 @@ const roleOptions = [
   { label: "Admin", value: "ADMIN" },
 ];
 
+const PASSWORD_MIN_LENGTH = 6;
+
 /* ----------------------------- UI PIECES ----------------------------- */
 
 const Section = ({ title, children, anim }) => (
@@ -108,6 +110,8 @@ const Field = ({
   numberOfLines = 1,
   editable = true,
   secureTextEntry = false,
+  autoComplete,
+  textContentType,
   leftIcon,
   rightElement,
 }) => (
@@ -138,6 +142,11 @@ const Field = ({
         multiline={multiline}
         numberOfLines={numberOfLines}
         secureTextEntry={secureTextEntry}
+        autoComplete={autoComplete}
+        textContentType={textContentType}
+        autoCapitalize={secureTextEntry ? "none" : undefined}
+        autoCorrect={secureTextEntry ? false : undefined}
+        importantForAutofill={secureTextEntry ? "no" : undefined}
         textAlignVertical={multiline ? "top" : "center"}
         className={`flex-1 text-base text-gray-900 ${
           multiline ? "min-h-[90px]" : "py-4"
@@ -185,8 +194,8 @@ const NewUser = () => {
       try {
         const storedRole = await Storage.getData("ROLE");
         setRole(storedRole);
-      } catch (error) {
-        console.error("Error reading role:", error);
+      } catch {
+        // Keep credential and request details out of application logs.
       } finally {
         setLoadingRole(false);
       }
@@ -210,8 +219,7 @@ const NewUser = () => {
       const { uri, name, mimeType } = result.assets[0];
       setFileInfo({ uri, name, type: mimeType });
       setProfileImage(uri);
-    } catch (err) {
-      console.error("Image picker error:", err);
+    } catch {
       Toaster.errortop("Failed to select image");
     }
   };
@@ -237,7 +245,7 @@ const NewUser = () => {
       return false;
     }
 
-    if (password.trim().length < 6) {
+    if (password.trim().length < PASSWORD_MIN_LENGTH) {
       Toaster.errortop("Password must be at least 6 characters");
       return false;
     }
@@ -289,20 +297,27 @@ const NewUser = () => {
         mobile: mobile.trim(),
         usertype,
         username: mobile.trim(),
-        password: password.trim(),
+        // Passwords are opaque values: validate them as entered and do not
+        // silently change a password by trimming it before submission.
+        password,
         rcu: rcuValue,
       };
 
       const res = await API.POST("UserSignUp", payload);
 
       if (res?.Message === "User inserted successfully.") {
+        // Clear credentials before leaving this screen; they must not remain
+        // in component state after an account has been created.
+        setPassword("");
+        setConfirmPassword("");
         Toaster.successtop("User created successfully");
+        // Keep the existing admin flow: return to the user-management screen.
         nav.goBack();
       } else {
         Toaster.errortop(res?.Message || "Failed to create user");
       }
-    } catch (err) {
-      console.error("Submission error:", err);
+    } catch {
+      // Do not log request errors because they can contain the POST body.
       Toaster.errortop("Failed to create user");
     } finally {
       setLoading(false);
@@ -498,6 +513,8 @@ const NewUser = () => {
             onChangeText={setPassword}
             placeholder="Enter password"
             secureTextEntry={!showPassword}
+            autoComplete="new-password"
+            textContentType="newPassword"
             leftIcon="lock-outline"
             rightElement={
               <TouchableOpacity onPress={() => setShowPassword((p) => !p)}>
@@ -516,6 +533,8 @@ const NewUser = () => {
             onChangeText={setConfirmPassword}
             placeholder="Re-enter password"
             secureTextEntry={!showConfirmPassword}
+            autoComplete="new-password"
+            textContentType="newPassword"
             leftIcon="lock-outline"
             rightElement={
               <TouchableOpacity onPress={() => setShowConfirmPassword((p) => !p)}>

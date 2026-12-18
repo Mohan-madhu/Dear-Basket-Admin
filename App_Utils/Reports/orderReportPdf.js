@@ -73,6 +73,9 @@ const getOrderItems = (order) => {
   const orderRows = parseJsonRows(order?.orderdata);
   const milkRows = parseJsonRows(order?.dailymilk_json);
   const rows = orderRows.length ? orderRows : milkRows;
+  const isKitchenOrder =
+    Number(order?.isdailymilkuser) === 4 ||
+    String(order?.order_type || order?.ordertype || "").toLowerCase() === "kitchen_order";
 
   if (!rows.length && firstValue(order?.productname, order?.itemname)) {
     return [{
@@ -83,8 +86,20 @@ const getOrderItems = (order) => {
 
   return rows.map((row) => {
     const product = row?.product || {};
+    const kitchenName = firstValue(
+      row?.kitchenname,
+      row?.kitchen_name,
+      isKitchenOrder ? row?.productname : null,
+      order?.kitchenname,
+      order?.kitchen_name
+    );
     return {
       name: firstValue(
+        isKitchenOrder ? row?.itemname : null,
+        isKitchenOrder ? row?.dishname : null,
+        isKitchenOrder ? row?.dish_name : null,
+        isKitchenOrder ? row?.variantname : null,
+        isKitchenOrder ? row?.name : null,
         row?.productname,
         row?.itemname,
         row?.milkname,
@@ -95,7 +110,10 @@ const getOrderItems = (order) => {
         "Item"
       ),
       variant: firstValue(
-        row?.variantname,
+        isKitchenOrder ? row?.mealtypename : null,
+        isKitchenOrder ? row?.slotname : null,
+        isKitchenOrder ? row?.slottime : null,
+        isKitchenOrder ? null : row?.variantname,
         row?.mealtypename,
         row?.categoryname,
         product?.variantname,
@@ -109,6 +127,7 @@ const getOrderItems = (order) => {
         row?.quantity,
         1
       ),
+      kitchen: kitchenName,
     };
   });
 };
@@ -174,8 +193,9 @@ const renderItems = (order) => {
   return `
     <ol class="items">
       ${items.map((item) => `
-        <li>
-          <strong>${escapeHtml(item.name || item.productname || "Item")}</strong>
+       <li>
+           ${item.kitchen ? `<span class="kitchen">Kitchen: ${escapeHtml(item.kitchen)}</span>` : ""}
+           <strong>${escapeHtml(item.name || item.productname || "Item")}</strong>
           ${item.variant ? `<span class="variant">${escapeHtml(item.variant)}</span>` : ""}
           <span class="qty">Qty: ${escapeHtml(item.quantity)}</span>
         </li>
@@ -325,7 +345,8 @@ const buildHtml = ({ orders, title, filterLabel, orderTypeLabel, searchQuery }) 
           .items { margin: 7px 0 0; padding-left: 19px; }
           .items li { margin-bottom: 5px; padding-left: 3px; }
           .items li:last-child { margin-bottom: 0; }
-          .variant { margin-left: 6px; color: #64748b; }
+           .variant { margin-left: 6px; color: #64748b; }
+           .kitchen { display: block; margin-bottom: 2px; color: #be123c; font-size: 9px; font-weight: bold; }
           .qty { float: right; color: #334155; font-weight: bold; }
           .empty-value { margin-top: 6px; color: #94a3b8; }
           .total-row { display: flex; justify-content: space-between; align-items: center; padding: 11px 12px; color: #ffffff; background: #0f172a; }

@@ -149,22 +149,6 @@ const getCurrentStatus = (order) => {
   return 'Pending';
 };
 
-const matchesPartnerOrderScope = (order, partnerid) => {
-  const outBy = order?.orderoutofdeliveryby ?? order?.outofdeliveryby ?? null;
-  return (
-    Number(order?.ordercancelled) !== 1 &&
-    !isDailyMilkDeliveryCancelled(order) &&
-    Number(order?.orderdelivered) !== 1 &&
-    Number(order?.orderpacked) === 1 &&
-    (
-      (Number(order?.isdailymilkuser) === 0 && (outBy === null || outBy === undefined || outBy === '')) ||
-      String(order?.mappedpartnerid || '') === String(partnerid) ||
-      String(order?.orderoutofdeliveryby || '') === String(partnerid) ||
-      String(order?.outofdeliveryby || '') === String(partnerid)
-    )
-  );
-};
-
 const PartnerLanding = () => {
   const navigation = useNavigation();
   const route = useRoute();
@@ -253,11 +237,15 @@ const PartnerLanding = () => {
         globalLoadingRef.current?.(true, 'Fetching partner orders...');
       }
 
-      const res = await API.GET('ProductOrder/pending_orders_with_dailymilk');
+      // The partner landing page must not download every customer's pending
+      // order.  The API applies the same open/assigned/mapped scope server-side.
+      const res = await API.GET(
+        `ProductOrder/pending_orders_with_dailymilk/partner/${encodeURIComponent(effectivePartnerId)}`
+      );
       const response = Array.isArray(res?.Response) ? res.Response : [];
 
       const scoped = response
-        .filter((order) => matchesPartnerOrderScope(order, effectivePartnerId))
+        .filter((order) => !isDailyMilkDeliveryCancelled(order))
         .map((order) => ({ ...order, type: getOrderType(order) }))
         .map((order) => normalizeMilkOrderDataForCard(order));
 

@@ -6,10 +6,10 @@ import {
   Alert,
   ScrollView,
   StatusBar,
-  SafeAreaView,
   RefreshControl,
   TextInput,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Config } from "../../config";
 import { useLoading } from "../../App_Utils/Contexts/LoadingContext";
 import { API } from "../../App_Utils/Services/APIService";
@@ -199,7 +199,7 @@ const ViewPartnerOrderScreen = () => {
   );
 
   const fetchPartners = useCallback(async () => {
-    const res = await API.GET("User");
+    const res = await API.GET("User/partners");
     setAllUsers(Array.isArray(res?.Response) ? res.Response : []);
   }, []);
 
@@ -212,14 +212,15 @@ const ViewPartnerOrderScreen = () => {
       const USER = USERDATA?.transid;
       const userType = String(USERDATA?.usertype || "").toUpperCase();
 
-      const res = await API.GET("ProductOrder/pending_orders_with_dailymilk");
+      const endpoint = userType === "ADMIN"
+        ? "ProductOrder/pending_orders_with_dailymilk"
+        : `ProductOrder/pending_orders_with_dailymilk/partner/${encodeURIComponent(USER)}`;
+      const res = await API.GET(endpoint);
       const response = Array.isArray(res?.Response) ? res.Response : [];
 
       const apiresponse = userType === "ADMIN"
         ? response.filter((order) => isPendingOrder(order))
-        : response.filter(
-            (order) => matchesPartnerOrderScope(order, USER)
-          );
+        : response;
 
       setOrders(apiresponse);
     },

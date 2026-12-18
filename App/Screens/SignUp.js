@@ -102,13 +102,18 @@ const Signup = () => {
       const res = await API.POST("UserSignUp", payload);
 
       if (res?.Message === "User inserted successfully.") {
+        // Do not retain credentials in the form while moving to login.
+        setPassword("");
+        setConfirmPassword("");
         Toaster.successtop("User created successfully");
-        nav.goBack();
+        // Sign-up is entered from Login; replace it so Back cannot return to
+        // the credential form and the new user can authenticate safely.
+        nav.replace("Login");
       } else {
         Toaster.errortop(res?.Message || "Failed to create user");
       }
-    } catch (err) {
-      console.error("Submission error:", err);
+    } catch {
+      // Do not log request errors: they may include the user's password.
       Toaster.errortop("Failed to create user");
     } finally {
       setLoading(false);

@@ -6,6 +6,7 @@ const { pool, poolConnect, sql } = require('../../config/db_dearbasket');
 
 
 const clean = (value) => String(value ?? '').trim();
+const redactCredentialFields = ({ password, passwordhash, password_hash, ...account }) => account;
 
 const MAX_MAPPING_IDS = 1000;
 
@@ -44,7 +45,6 @@ const buildInClause = (request, prefix, values) => {
 //     u.milkdeliverytype,
 //     l.transid AS loginid,
 //     l.username,
-//     l.password,
 //     l.failedattempts,
 //     l.islocked,
 //     l.isdeleted,
@@ -119,7 +119,7 @@ router.get('/admin/accounts', async (req, res, next) => {
         u.transid DESC;
     `);
 
-    res.json({ Response: result.recordset });
+    res.json({ Response: result.recordset.map(redactCredentialFields) });
   } catch (err) {
     next(err);
   }
@@ -287,6 +287,21 @@ router.get('/', async (req, res, next) => {
     await poolConnect;
     const result = await pool.request()
       .query('SELECT * FROM tbl_user;');
+    res.json({ Response: result.recordset.map(redactCredentialFields) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Partner order views only need partner identities, not the customer table.
+router.get('/partners', async (req, res, next) => {
+  try {
+    await poolConnect;
+    const result = await pool.request().query(`
+      SELECT transid, name, mobile, usertype, profile
+      FROM tbl_user
+      WHERE LOWER(usertype) = 'partner';
+    `);
     res.json({ Response: result.recordset });
   } catch (err) {
     next(err);
@@ -339,7 +354,14 @@ router.get('/dailymilk-active-check/:userid', async (req, res, next) => {
     const result = await pool.request()
       .input('userid', sql.VarChar, req.params.userid)
       .query(`
-        select count(transid) as status from tbl_dailymilkbooking where bookingenddate  >= convert(date,getdate()) and bookingstartdate <= convert(date,GETdate()) and rcu  = @userid
+        SELECT COUNT(b.transid) AS status
+        FROM dbo.tbl_dailymilkbooking b
+        INNER JOIN dbo.tbl_dailymilkregistration r
+          ON r.transid = b.dailymilkregistrationid
+        WHERE b.bookingenddate >= CONVERT(date, GETDATE())
+          AND b.bookingstartdate <= CONVERT(date, GETDATE())
+          AND b.rcu = @userid
+          AND ISNULL(r.status, 0) = 1
       `);
 
     res.json({ Response: result.recordset });

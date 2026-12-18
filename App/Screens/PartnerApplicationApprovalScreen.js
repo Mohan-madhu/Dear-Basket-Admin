@@ -42,6 +42,7 @@ export default function PartnerApplicationApprovalScreen({ navigation }) {
   const [submitting, setSubmitting] = useState(false);
   const actionRef = useRef(false);
   const approvalPromptRef = useRef(false);
+  const rejectionPromptRef = useRef(false);
 
   useEffect(() => {
     setLoadingRef.current = setLoading;
@@ -128,6 +129,40 @@ export default function PartnerApplicationApprovalScreen({ navigation }) {
     );
   };
 
+  const confirmRejection = () => {
+    if (actionRef.current || rejectionPromptRef.current || !selected) return;
+    const trimmedReason = reason.trim();
+    if (!trimmedReason) {
+      Alert.alert("Reason required", "Enter a rejection reason.");
+      return;
+    }
+
+    // Set this synchronously.  React state updates are asynchronous, so relying
+    // on `submitting` alone still allowed two rejection dialogs to be queued by
+    // rapid taps.
+    rejectionPromptRef.current = true;
+    Alert.alert(
+      "Reject partner application?",
+      `This will reject ${selected.fullname || "this application"}. Continue?\n\nReason: ${trimmedReason}`,
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+          onPress: () => { rejectionPromptRef.current = false; },
+        },
+        {
+          text: "Reject",
+          style: "destructive",
+          onPress: () => {
+            rejectionPromptRef.current = false;
+            updateStatus("REJECTED");
+          },
+        },
+      ],
+      { cancelable: true, onDismiss: () => { rejectionPromptRef.current = false; } }
+    );
+  };
+
   return (
     <View className="flex-1 bg-slate-50">
       <View className="bg-white px-5 pt-5 pb-4 border-b border-slate-200">
@@ -167,7 +202,7 @@ export default function PartnerApplicationApprovalScreen({ navigation }) {
           <Detail icon="person-outline" label="Full name" value={selected?.fullname} /><Detail icon="call-outline" label="Mobile" value={selected?.mobile} /><Detail icon="calendar-outline" label="Date of birth" value={selected?.dob} /><Detail icon="location-outline" label="Address" value={[selected?.address, selected?.city, selected?.state, selected?.pincode].filter(Boolean).join(", ")} /><Detail icon="bicycle-outline" label="Vehicle number" value={selected?.vehiclenumber} /><Detail icon="card-outline" label="Driving licence" value={selected?.drivinglicensenumber} /><Detail icon="time-outline" label="Applied on" value={selected?.appliedtime ? new Date(selected.appliedtime).toLocaleString() : null} /><Detail icon="document-text-outline" label="Rejection reason" value={selected?.rejectionreason} />
           {String(selected?.applicationstatus || "PENDING").toUpperCase() === "PENDING" && <>
             {rejecting && <TextInput className="border border-rose-200 bg-rose-50 rounded-lg px-3 py-3 mb-3 text-slate-900" placeholder="Reason for rejection" placeholderTextColor="#94a3b8" multiline value={reason} onChangeText={setReason} />}
-            <View className="flex-row mt-3"><TouchableOpacity disabled={submitting} onPress={() => rejecting ? updateStatus("REJECTED") : setRejecting(true)} className={`flex-1 border border-rose-300 rounded-lg py-3 mr-2 ${submitting ? "opacity-50" : ""}`}><Text className="text-rose-700 font-bold text-center">Reject</Text></TouchableOpacity><TouchableOpacity disabled={submitting} onPress={confirmApproval} className={`flex-1 bg-emerald-600 rounded-lg py-3 ml-2 ${submitting ? "opacity-50" : ""}`}><Text className="text-white font-bold text-center">Approve & Activate</Text></TouchableOpacity></View>
+            <View className="flex-row mt-3"><TouchableOpacity disabled={submitting || rejectionPromptRef.current} onPress={() => rejecting ? confirmRejection() : setRejecting(true)} className={`flex-1 border border-rose-300 rounded-lg py-3 mr-2 ${submitting ? "opacity-50" : ""}`}><Text className="text-rose-700 font-bold text-center">Reject</Text></TouchableOpacity><TouchableOpacity disabled={submitting} onPress={confirmApproval} className={`flex-1 bg-emerald-600 rounded-lg py-3 ml-2 ${submitting ? "opacity-50" : ""}`}><Text className="text-white font-bold text-center">Approve & Activate</Text></TouchableOpacity></View>
           </>}
           </ScrollView>
         </View></View>

@@ -27,6 +27,19 @@ function formatDateYYYYMMDD(date) {
   return `${y}-${m}-${d}`;
 }
 
+function getEarliestEditableDate(deliverytype) {
+  const now = new Date();
+  const date = new Date(now);
+  date.setDate(date.getDate() + 1);
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false,
+  }).formatToParts(now);
+  const minutes = Number(parts.find((p) => p.type === "hour")?.value || 0) * 60 + Number(parts.find((p) => p.type === "minute")?.value || 0);
+  const cutoff = String(deliverytype || "").toLowerCase().includes("morning") ? 1290 : 990;
+  if (minutes >= cutoff) date.setDate(date.getDate() + 1);
+  return date;
+}
+
 // Format an ISO string as "Jun 07, 2025"
 function formatFriendly(dateString) {
   if (!dateString) return "N/A";
@@ -199,24 +212,19 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
       // also holds days skipped earlier that have now passed; the server rejects
       // the whole save (409) if any sent date is today or earlier, so after the
       // first skipped day passed the customer could never save again.
-      const todayKey = formatDateYYYYMMDD(new Date());
-      const myArray = [...selectedCancelDates].filter((date) => String(date) > todayKey);
+       const earliestKey = formatDateYYYYMMDD(getEarliestEditableDate(activeBooking?.deliverytype));
+       const myArray = [...selectedCancelDates].filter((date) => String(date) >= earliestKey);
 
 
       // Prepare the extramilk data in the required format
-      const extramilkData = finalExtraEntries.map((item) => ({
+       const extramilkData = finalExtraEntries.filter((item) => String(item.date) >= earliestKey).map((item) => ({
         date: item.date,
         qty: item.qty, // Make sure this matches your data structure
       }));
-      const reducedMilkData = finalReducedEntries.map((item) => ({
+       const reducedMilkData = finalReducedEntries.filter((item) => String(item.date) >= earliestKey).map((item) => ({
         date: item.date,
         qty: item.qty,
       }));
-
-      if (myArray.length === 0 && extramilkData.length === 0 && reducedMilkData.length === 0) {
-        Alert.alert("Nothing to save", "Choose a day to skip, or add extra or reduced milk first.");
-        return;
-      }
 
       console.log({
         transid: bookingid,
@@ -287,7 +295,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
       const set = new Set();
       const [y, m, d] = bookingDate.split("-").map((x) => parseInt(x, 10));
       const cursor = new Date(y, m - 1, d);
-      const today = new Date();
+       const today = getEarliestEditableDate(activeBooking?.deliverytype);
       while (true) {
         const s = formatDateYYYYMMDD(cursor);
         if (today < cursor) set.add(s);
@@ -296,7 +304,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
       }
       return set;
     }
-  }, [bookingDate, nextMonthDate]);
+   }, [bookingDate, nextMonthDate, activeBooking?.deliverytype]);
 
   // --- Handlers for Cancel-modal ---
   function toggleCancelDate(day) {
@@ -325,8 +333,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
   const extraMilkEnabledDates = useMemo(() => {
     if (bookingDate && nextMonthDate) {
       const set = new Set();
-      const tomorrow = new Date();
-      tomorrow.setDate(tomorrow.getDate() + 1);
+      const tomorrow = getEarliestEditableDate(activeBooking?.deliverytype);
 
       const [y, m, d] = nextMonthDate.split("-").map((x) => parseInt(x, 10));
       const endDate = new Date(y, m - 1, d);
@@ -622,8 +629,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
     const qty = parseFloat(allUpcomingQty);
     if (isNaN(qty)) return;
 
-    const today = new Date();
-    today.setDate(today.getDate() + 1); // Start from tomorrow
+    const today = getEarliestEditableDate(activeBooking?.deliverytype);
 
     const [y, m, d] = nextMonthDate.split("-").map((x) => parseInt(x, 10));
     const endDate = new Date(y, m - 1, d);
@@ -673,8 +679,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
       return;
     }
 
-    const today = new Date();
-    today.setDate(today.getDate() + 1);
+    const today = getEarliestEditableDate(activeBooking?.deliverytype);
 
     const [y, m, d] = nextMonthDate.split("-").map((x) => parseInt(x, 10));
     const endDate = new Date(y, m - 1, d);

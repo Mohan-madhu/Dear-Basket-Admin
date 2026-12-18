@@ -9,13 +9,12 @@ import {
   Modal,
   ActivityIndicator,
   Alert,
-  SafeAreaView,
   useWindowDimensions,
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
 import Icon from "react-native-vector-icons/MaterialIcons";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { API, getUserFacingErrorMessage } from "../../App_Utils/Services/APIService";
 import Storage from "../../App_Utils/Services/StorageService";
 import { useLoading } from "../../App_Utils/Contexts/LoadingContext";
@@ -83,6 +82,7 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
   const [loadingPage, setLoadingPage] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
+  const [kitchenSyncErrors, setKitchenSyncErrors] = useState({});
 
   const [search, setSearch] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("All");
@@ -109,7 +109,10 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
 
   const fetchApplications = useCallback(async () => {
     const res = await API.GET("PartnerPayoutApplication");
-    const rows = Array.isArray(res?.Response) ? res.Response : [];
+    if (!Array.isArray(res?.Response)) {
+      throw new Error("Payout applications response was invalid. Please retry.");
+    }
+    const rows = res.Response;
     return [...rows].sort((a, b) => new Date(b?.rcm || 0) - new Date(a?.rcm || 0));
   }, []);
 
@@ -228,7 +231,13 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
 
   const syncKitchenPayoutOrders = async (row, status, updaterId) => {
     const orderIds = getApplicationOrderIds(row);
-    if (!orderIds.length) return { orderIds: [], failedOrderIds: [] };
+    if (!orderIds.length) {
+      return {
+        orderIds: [],
+        failedOrderIds: [],
+        errors: [{ orderid: null, message: "No DearKitchen order IDs were returned for this application." }],
+      };
+    }
 
     const results = await Promise.allSettled(
       orderIds.map(async (orderid) => {
@@ -248,7 +257,58 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
       failedOrderIds: results
         .map((result, index) => (result.status === "rejected" ? orderIds[index] : null))
         .filter(Boolean),
+      errors: results
+        .map((result, index) =>
+          result.status === "rejected"
+            ? {
+                orderid: orderIds[index],
+                message: getUserFacingErrorMessage(
+                  result.reason,
+                  `DearKitchen sync failed for order ${orderIds[index]}.`
+                ),
+              }
+            : null
+        )
+        .filter(Boolean),
     };
+  };
+
+  const rememberKitchenSyncError = (row, syncResult) => {
+    const applicationId = String(row?.payoutapplicationid || "");
+    if (!applicationId) return;
+    setKitchenSyncErrors((previous) => {
+      const next = { ...previous };
+      if (syncResult?.errors?.length) {
+        next[applicationId] = syncResult.errors;
+      } else {
+        delete next[applicationId];
+      }
+      return next;
+    });
+  };
+
+  const retryKitchenSync = async (row) => {
+    const status = normalizeStatus(row);
+    if (!row?.payoutapplicationid || !status) return;
+    try {
+      setActionLoading(true);
+      loadingRef.current?.(true, "Retrying DearKitchen payout sync...");
+      await API.PUT("PartnerPayoutApplication/resync", {
+        payoutapplicationid: row.payoutapplicationid,
+        luu: adminId || "ADMIN",
+      });
+      rememberKitchenSyncError(row, { errors: [] });
+      await loadAll(false);
+      Alert.alert("Kitchen sync complete", "DearKitchen orders were synchronized successfully.");
+    } catch (error) {
+      rememberKitchenSyncError(row, {
+        errors: [{ orderid: null, message: getUserFacingErrorMessage(error, "Unable to retry DearKitchen payout sync.") }],
+      });
+      Alert.alert("Kitchen sync failed", getUserFacingErrorMessage(error, "Unable to retry DearKitchen payout sync."));
+    } finally {
+      setActionLoading(false);
+      loadingRef.current?.(false);
+    }
   };
 
   const runAction = async (label, apiPath, payload, row = null, kitchenStatus = null) => {
@@ -256,11 +316,10 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
       setActionLoading(true);
       loadingRef.current?.(true, `${label}...`);
       await API.PUT(apiPath, payload);
-      let kitchenSync = { orderIds: [], failedOrderIds: [] };
-      if (row && kitchenStatus) {
-        kitchenSync = await syncKitchenPayoutOrders(row, kitchenStatus, payload?.luu);
-      }
-      await loadAll(false);
+       // The payout API updates the application and both order stores in one
+       // transaction. Do not issue a second best-effort Kitchen update here.
+       const kitchenSync = { errors: [] };
+       const refreshed = await loadAll(false);
       if (selectedApplication?.payoutapplicationid === payload?.payoutapplicationid) {
         try {
           const updated = (await fetchApplications()).find(
@@ -271,20 +330,28 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
           setLoadError(getUserFacingErrorMessage(error, "Payout action succeeded, but the list could not be refreshed."));
         }
       }
-      if (kitchenSync.failedOrderIds.length === kitchenSync.orderIds.length && kitchenSync.orderIds.length) {
-        Alert.alert(
-          "Kitchen sync failed",
-          `${label} succeeded, but all ${kitchenSync.orderIds.length} DearKitchen order syncs failed.`
-        );
-      } else if (kitchenSync.failedOrderIds.length) {
-        Alert.alert(
-          "Partial success",
-          `${label} succeeded, but ${kitchenSync.failedOrderIds.length} of ${kitchenSync.orderIds.length} DearKitchen order syncs failed.`
-        );
-      } else {
+       if (kitchenSync.errors.length) {
+         Alert.alert(
+           "Kitchen sync failed",
+           `${label} was saved, but DearKitchen payout sync did not complete. The application is not fully synchronized. Use Retry sync to try again.`
+         );
+       } else if (!refreshed) {
+         Alert.alert(
+           "Refresh failed",
+           `${label} was saved, but the approval list could not be refreshed. Please refresh before taking another action.`
+         );
+       } else {
         Alert.alert("Success", `${label} successful.`);
       }
     } catch (error) {
+      if (row && kitchenStatus) {
+        rememberKitchenSyncError(row, {
+          errors: [{
+            orderid: null,
+            message: getUserFacingErrorMessage(error, "Payout order synchronization failed."),
+          }],
+        });
+      }
       Alert.alert("Error", getUserFacingErrorMessage(error, `Failed to ${label.toLowerCase()}.`));
     } finally {
       setActionLoading(false);
@@ -358,6 +425,42 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
           }, row, "Cancelled"),
       },
     ]);
+  };
+
+  const renderKitchenSyncWarning = (row) => {
+    const errors = kitchenSyncErrors[String(row?.payoutapplicationid || "")];
+    if (!errors?.length) return null;
+    return (
+      <View
+        style={{
+          marginTop: 8,
+          borderWidth: 1,
+          borderColor: "#fda4af",
+          backgroundColor: "#fff1f2",
+          borderRadius: 10,
+          padding: 9,
+        }}
+      >
+        <Text style={{ color: "#be123c", fontSize: 11, fontWeight: "800" }}>
+          DearKitchen payout sync failed ({errors.length}). This application is not fully synchronized.
+        </Text>
+        {errors.slice(0, 2).map((error, index) => (
+          <Text key={`${error.orderid || "application"}-${index}`} style={{ color: "#9f1239", fontSize: 10, marginTop: 3 }}>
+            {error.orderid ? `Order ${error.orderid}: ` : ""}{error.message}
+          </Text>
+        ))}
+        {errors.length > 2 ? (
+          <Text style={{ color: "#9f1239", fontSize: 10, marginTop: 3 }}>More sync errors are available on retry.</Text>
+        ) : null}
+        <TouchableOpacity
+          disabled={actionLoading}
+          onPress={() => retryKitchenSync(row)}
+          style={{ alignSelf: "flex-start", marginTop: 7, backgroundColor: actionLoading ? "#9f1239" : "#be123c", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 }}
+        >
+          <Text style={{ color: "white", fontSize: 11, fontWeight: "800" }}>Retry sync</Text>
+        </TouchableOpacity>
+      </View>
+    );
   };
 
   const renderActions = (row) => {
@@ -669,11 +772,12 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
                             <Text style={{ marginTop: 2, fontSize: 11, color: "#6b7280" }}>
                               {row?.nooforders || 0} orders • {row?.payouttype || "-"}
                             </Text>
-                            <Text style={{ marginTop: 2, fontSize: 11, color: "#6b7280" }}>
-                              Applied at: {formatDateTime(getField(row, "payoutapplicationappliedat", "payputapplicationappliedat") || row?.rcm)}
-                            </Text>
+                             <Text style={{ marginTop: 2, fontSize: 11, color: "#6b7280" }}>
+                               Applied at: {formatDateTime(getField(row, "payoutapplicationappliedat", "payputapplicationappliedat") || row?.rcm)}
+                             </Text>
 
-                            {renderActions(row)}
+                             {renderKitchenSyncWarning(row)}
+                             {renderActions(row)}
                           </TouchableOpacity>
                         );
                       })}
@@ -750,10 +854,11 @@ const FastDeliveryPartnerPaymentApprovalScreen = ({ navigation }) => {
               </ScrollView>
             ) : null}
 
-            {selectedApplication ? (
-              <View style={{ paddingTop: 4 }}>
-                {renderActions(selectedApplication)}
-              </View>
+             {selectedApplication ? (
+               <View style={{ paddingTop: 4 }}>
+                 {renderKitchenSyncWarning(selectedApplication)}
+                 {renderActions(selectedApplication)}
+               </View>
             ) : null}
 
             <TouchableOpacity

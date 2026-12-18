@@ -121,10 +121,11 @@ export default function CartScreen({ cart, favorites, onToggleFavorite }) {
 
                 const isFavorite = favorites.some(fav => fav.variantid === item.variantid);
                 //  log("Cart Item:", JSON.stringify(item, null, 2));
-                const pricePerItem = Math.round(Number(item.baseprice) * (1 - item.discount / 100));
-                //  log("Price Per Item:", pricePerItem);
-                const totalPrice = pricePerItem * Number(item.orderquantity);
-                const originalTotal = item.baseprice * item.orderquantity;
+                const pricePerItem = Number(item.baseprice || item.price || 0) * (1 - Number(item.discount || 0) / 100);
+                // Round the line total, rather than the unit price, so fractional
+                // prices are not rounded away before quantity is applied.
+                const totalPrice = Number((pricePerItem * Number(item.orderquantity || 0)).toFixed(2));
+                const originalTotal = Number((Number(item.baseprice || 0) * Number(item.orderquantity || 0)).toFixed(2));
 
                 return (
                     <TouchableOpacity
@@ -207,7 +208,7 @@ export default function CartScreen({ cart, favorites, onToggleFavorite }) {
                                     {item.variantname || item.name || item.productname || "Item"}
                                 </Text>
                                 <Text className="text-sm font-bold text-green-600 ml-1">
-                                     Rs. {pricePerItem.toFixed(2)}
+                                     ₹{pricePerItem.toFixed(2)}
                                 </Text>
                             </View>
 
@@ -269,11 +270,11 @@ export default function CartScreen({ cart, favorites, onToggleFavorite }) {
                                 {/* Total Price */}
                                 <View className="items-end">
                                     <Text className="text-sm font-bold">
-                                         Rs. {totalPrice.toFixed(2)}
+                                         ₹{totalPrice.toFixed(2)}
                                     </Text>
                                     {item.discount > 0 && (
                                         <Text className="text-[10px] text-gray-400 line-through">
-                                             Rs. {originalTotal.toFixed(2)}
+                                             ₹{originalTotal.toFixed(2)}
                                         </Text>
                                     )}
                                 </View>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
     View,
     Text,
@@ -46,6 +46,8 @@ export default function AdminPregnancyApproval({ navigation }) {
     const [rejectionModalVisible, setRejectionModalVisible] = useState(false);
     const [selectedApplication, setSelectedApplication] = useState(null);
     const [rejectionReason, setRejectionReason] = useState('');
+    const [rejecting, setRejecting] = useState(false);
+    const rejectionInProgress = useRef(false);
 
     // Month names for formatting
     const months = [
@@ -53,15 +55,21 @@ export default function AdminPregnancyApproval({ navigation }) {
         'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
     ];
 
-    const toLocalYMD = (date) => {
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
+    // Benefits dates are calendar dates in India, not device-local dates.
+    const toISTYMD = (date) => {
+        const istDate = new Date(date.getTime() + (5.5 * 60 * 60 * 1000));
+        const year = istDate.getUTCFullYear();
+        const month = String(istDate.getUTCMonth() + 1).padStart(2, '0');
+        const day = String(istDate.getUTCDate()).padStart(2, '0');
         return `${year}-${month}-${day}`;
     };
 
-    const lastDayOfMonth = (year, month) =>
-        toLocalYMD(new Date(Number(year), Number(month), 0));
+    const lastDayOfMonth = (year, month) => {
+        const date = new Date(Date.UTC(Number(year), Number(month), 0));
+        return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(
+            date.getUTCDate()
+        ).padStart(2, '0')}`;
+    };
 
     // Fetch all applications (admin can see all)
     const fetchApplications = async () => {
@@ -213,7 +221,7 @@ export default function AdminPregnancyApproval({ navigation }) {
                                 applicationstatus: 1,
                                 approveddate: new Date().toISOString(),
                                 isbenefitsactive: true,
-                                benefitsstartdate: toLocalYMD(new Date()),
+                                benefitsstartdate: toISTYMD(new Date()),
                                 benefitsenddate: lastDayOfMonth(
                                     app.rawData.expectedendyear,
                                     app.rawData.expectedendmonth
@@ -245,22 +253,34 @@ export default function AdminPregnancyApproval({ navigation }) {
     };
 
     const confirmRejectApplication = async () => {
-        if (!rejectionReason.trim()) {
+        const reason = rejectionReason.trim();
+        const transid = selectedApplication?.transid;
+
+        if (!reason) {
             Alert.alert("Error", "Please provide a rejection reason");
             return;
         }
+        if (!transid) {
+            Alert.alert("Error", "This application could not be identified. Please close and try again.");
+            return;
+        }
+        // Use a ref as well as state so two taps in the same render cycle cannot
+        // start two PUT requests before React has re-rendered the modal.
+        if (rejectionInProgress.current) return;
+        rejectionInProgress.current = true;
+        setRejecting(true);
 
         setLoading(true, "Rejecting Application");
 
         try {
             await API.PUT("PregnancyApplication", {
                 action: "updateStatus",
-                transid: selectedApplication.transid,
+                transid,
                 applicationstatus: 2,
                 rejecteddate: new Date().toISOString(),
-                rejectionreason: rejectionReason,
+                rejectionreason: reason,
                 isbenefitsactive: false,
-                lcm: userData.name
+                lcm: userData?.name ?? null
             });
 
 
@@ -280,6 +300,8 @@ export default function AdminPregnancyApproval({ navigation }) {
             Alert.alert("Error", "Failed to reject application");
         } finally {
             setLoading(false);
+            rejectionInProgress.current = false;
+            setRejecting(false);
         }
     };
 
@@ -522,6 +544,7 @@ export default function AdminPregnancyApproval({ navigation }) {
                             <TouchableOpacity
                                 className="flex-1 bg-gray-300 py-3 rounded-lg items-center"
                                 onPress={() => setRejectionModalVisible(false)}
+                                disabled={rejecting}
                             >
                                 <Text className="text-gray-800 font-semibold">Cancel</Text>
                             </TouchableOpacity>
@@ -529,7 +552,7 @@ export default function AdminPregnancyApproval({ navigation }) {
                             <TouchableOpacity
                                 className={`flex-1 py-3 rounded-lg items-center ${rejectionReason.trim() ? 'bg-red-500' : 'bg-red-300'}`}
                                 onPress={confirmRejectApplication}
-                                disabled={!rejectionReason.trim()}
+                                disabled={!rejectionReason.trim() || rejecting}
                             >
                                 <Text className="text-white font-semibold">Reject</Text>
                             </TouchableOpacity>

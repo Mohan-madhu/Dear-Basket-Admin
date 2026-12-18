@@ -1,26 +1,32 @@
 // Global Configuration
 // To change the backend URL, modify only this file
 
-// Local backend switch for development/testing.
-// Set to true and run `adb reverse tcp:15000 tcp:15000` for a USB device/emulator,
-// or replace localhost with your computer's LAN IP (for example 192.168.1.10).
-// Release builds ignore this switch and always use the production URL.
-const USE_LOCAL_API = true && __DEV__;
-const LOCAL_API_BASE = "http://localhost:15000/API/DEARBASKET";
+// API selection is explicit so a QA build cannot accidentally use localhost.
+// Put overrides in .env.local (ignored by git), never in this file. Expo exposes
+// EXPO_PUBLIC_* values at bundle time; these values must not contain secrets.
+const DEFAULT_BACKEND_BASE_URL = "https://git-pipeline.metatronhost.in/node";
+const DEFAULT_API_BASE_URL = `${DEFAULT_BACKEND_BASE_URL}/API/DEARBASKET`;
+const LOCAL_API_BASE =
+  process.env.EXPO_PUBLIC_LOCAL_API_BASE_URL ||
+  "http://localhost:15000/API/DEARBASKET";
+const CONFIGURED_API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
+const USE_LOCAL_API =
+  __DEV__ && process.env.EXPO_PUBLIC_USE_LOCAL_API === "true";
+const API_BASE_URL = USE_LOCAL_API
+  ? LOCAL_API_BASE
+  : CONFIGURED_API_BASE_URL || DEFAULT_API_BASE_URL;
 
 export const Config = {
   // Backend API base URL (used for uploaded images)
-   BASE_URL: "https://git-pipeline.metatronhost.in/node",
-   //BASE_URL: "http://82.25.105.135:15000",
+   BASE_URL:
+     process.env.EXPO_PUBLIC_BACKEND_BASE_URL?.trim() ||
+     DEFAULT_BACKEND_BASE_URL,
    
   // API endpoint
-  API_URL: USE_LOCAL_API
-    ? LOCAL_API_BASE
-    : "https://git-pipeline.metatronhost.in/node/API/DEARBASKET",
-//  API_URL: "http://82.25.105.135:15000/API/DEARBASKET",
+  API_URL: API_BASE_URL,
   DEAR_KITCHEN_API_URL: USE_LOCAL_API
     ? `${LOCAL_API_BASE}/DearKitchen`
-    : "https://git-pipeline.metatronhost.in/node/API/DEARBASKET/DearKitchen",
+    : `${API_BASE_URL}/DearKitchen`,
    FAST_DELIVERY_PARTNER_PAYOUT_PER_ORDER: 50,
    NORMAL_DELIVERY_CHARGE: 20,
    NORMAL_DELIVERY_TAX_PERCENTAGE: 0,

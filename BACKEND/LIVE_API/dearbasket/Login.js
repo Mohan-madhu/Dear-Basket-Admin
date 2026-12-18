@@ -6,11 +6,16 @@ const { pool, poolConnect, sql } = require('../../config/db_dearbasket');
 // POST /API/DEARBASKET/Login
 router.post('/', async (req, res, next) => {
   try {
-    const { username, password } = req.body;
+    const { username, password } = req.body && typeof req.body === 'object'
+      ? req.body
+      : {};
 
-    // require both inputs
-    if (!username || !password) {
-      return res.status(405).json({ message: 'Method Not Allowed' });
+    // Missing credentials are a bad request, not an unsupported method.
+    if (typeof username !== 'string' || !username.trim() ||
+        typeof password !== 'string' || !password.trim()) {
+      return res.status(400).json({
+        message: 'Missing required fields. Please provide username and password.',
+      });
     }
 
     await poolConnect;

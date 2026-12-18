@@ -17,10 +17,17 @@ router.post("/", async (req, res, next) => {
       username,
       password,
       rcu
-    } = req.body;
+    } = req.body && typeof req.body === 'object' ? req.body : {};
 
-    if (!fullname || !mobile || !usertype || !username || !password || !rcu) {
-      return res.status(405).json({ message: "Method Not Allowed" });
+    const requiredFields = { fullname, mobile, usertype, username, password, rcu };
+    const missingFields = Object.entries(requiredFields)
+      .filter(([, value]) => typeof value !== 'string' || !value.trim())
+      .map(([name]) => name);
+    if (missingFields.length) {
+      return res.status(400).json({
+        message: `Missing required fields: ${missingFields.join(', ')}.`,
+        fields: missingFields,
+      });
     }
 
     if (typeof password !== "string" || !password.trim() || password.length < 6) {
@@ -70,6 +77,91 @@ router.post("/", async (req, res, next) => {
   }
 });
 
+// Create the kitchen partner account and kitchen row as one unit.  Keep this
+// separate from the legacy signup endpoint so existing partner/customer signup
+// behavior is unchanged.
+router.post('/PartnerKitchen', async (req, res, next) => {
+  let transaction;
+  try {
+    const {
+      fullname, dob, profile, address, mobile, username, password, rcu,
+      city, state, pincode, kitchenname, cookgender,
+    } = req.body && typeof req.body === 'object' ? req.body : {};
+
+    if (!fullname || !mobile || !username || !password || !rcu || !address ||
+        !city || !state || !pincode || !kitchenname) {
+      return res.status(400).json({ message: 'Partner and kitchen details are required.' });
+    }
+    if (typeof password !== 'string' || password.trim().length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters.' });
+    }
+
+    await poolConnect;
+    transaction = new sql.Transaction(pool);
+    await transaction.begin();
+
+    const signupResult = await new sql.Request(transaction)
+      .input('fullname', sql.NVarChar(200), fullname)
+      .input('dob', sql.NVarChar(50), dob ?? null)
+      .input('profile', sql.NVarChar(sql.MAX), profile ?? 'No File Uploaded')
+      .input('address', sql.NVarChar(sql.MAX), address)
+      .input('mobile', sql.NVarChar(20), mobile)
+      .input('usertype', sql.NVarChar(50), 'kitchenpartner')
+      .input('username', sql.NVarChar(200), username)
+      .input('password', sql.NVarChar(200), password)
+      .input('rcu', sql.NVarChar(200), rcu)
+      .output('userid', sql.NVarChar(50))
+      .output('sts', sql.Int)
+      .output('msg', sql.NVarChar(500))
+      .execute('sp_insertuser_new');
+
+    const partnerUserId = signupResult.output.userid;
+    if (Number(signupResult.output.sts) === 0 || !partnerUserId) {
+      await transaction.rollback();
+      return res.status(409).json({
+        message: signupResult.output.msg || 'Partner account could not be created.',
+      });
+    }
+
+    const kitchenResult = await new sql.Request(transaction)
+      .input('partneruserid', sql.VarChar, partnerUserId)
+      .input('kitchenname', sql.NVarChar(100), kitchenname)
+      .input('cookgender', sql.VarChar(36), cookgender || null)
+      .input('address', sql.NVarChar(200), address)
+      .input('city', sql.NVarChar(100), city)
+      .input('state', sql.NVarChar(100), state)
+      .input('pincode', sql.NVarChar(10), pincode)
+      .input('rcu', sql.VarChar(100), rcu)
+      .query(`
+        INSERT INTO tbl_dk_kitchens
+          (kitchenid, partneruserid, kitchenname, description, cuisinetype,
+           cookgender, fssainumber, profileimage, coverimage, address, city,
+           state, pincode, latitude, longitude, isactive, isapproved,
+           ishalal, ispureveg, isopen, allowprebooking, payoutaccountname,
+           payoutgpaynumber, payoutbankname, payoutaccountnumber, payoutifsc,
+           rcu, rcm)
+        OUTPUT INSERTED.*
+        VALUES
+          (NEWID(), @partneruserid, @kitchenname, '', '', @cookgender, '', '', '',
+           @address, @city, @state, @pincode, '', '', 1, 1, 0, 0, 0, 0, '', '',
+           '', '', '', @rcu, CONVERT(datetime, SWITCHOFFSET(SYSDATETIMEOFFSET(), '+05:30')));
+      `);
+
+    await transaction.commit();
+    return res.status(201).json({
+      Status: true,
+      Message: 'Kitchen partner and kitchen created successfully',
+      UserId: partnerUserId,
+      Response: kitchenResult.recordset,
+    });
+  } catch (err) {
+    if (transaction) {
+      try { await transaction.rollback(); } catch (_) { /* preserve original error */ }
+    }
+    return next(err);
+  }
+});
+
 
 
 router.post('/bak', async (req, res, next) => {
@@ -84,7 +176,7 @@ router.post('/bak', async (req, res, next) => {
       username,
       password,
       rcu
-    } = req.body;
+    } = req.body && typeof req.body === 'object' ? req.body : {};
 
     // require all nine inputs
     if (
@@ -98,7 +190,9 @@ router.post('/bak', async (req, res, next) => {
       !password ||
       !rcu
     ) {
-      return res.status(405).json({ message: 'Method Not Allowed' });
+      return res.status(400).json({
+        message: 'Missing required fields. Please provide fullname, mobile, usertype, username, password, and rcu.',
+      });
     }
 
     await poolConnect;

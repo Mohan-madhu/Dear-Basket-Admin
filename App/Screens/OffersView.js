@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import {
     View,
     Text,
@@ -36,20 +36,48 @@ const ViewOffersPage = () => {
     const [showModal, setShowModal] = useState(false);
     const [selectedOffer, setSelectedOffer] = useState(null);
     const navigation = useNavigation();
+    const mountedRef = useRef(false);
+    const inFlightFetchRef = useRef(null);
 
-    const fetchOffers = useCallback(async (forceFresh = false) => {
-        try {
-            const getOffers = forceFresh && API.GET_FRESH ? API.GET_FRESH : API.GET;
-            const res = await getOffers("Offers");
-            if (res && res.Response) {
-                setOffers(res.Response);
-            }
-        } catch (error) {
-            Toaster.errortop("Failed to fetch offers");
-        } finally {
-            setLoading(false);
-            setRefreshing(false);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
+
+    const fetchOffers = useCallback((forceFresh = false) => {
+        // A focus event and pull-to-refresh can happen together (especially when
+        // returning from OfferCreate). Share the request rather than issuing two
+        // GETs and allowing the slower response to win.
+        if (inFlightFetchRef.current) {
+            return inFlightFetchRef.current;
         }
+
+        const request = (async () => {
+            try {
+                const getOffers = forceFresh && API.GET_FRESH ? API.GET_FRESH : API.GET;
+                const res = await getOffers("Offers");
+                if (mountedRef.current && res && res.Response) {
+                    setOffers(res.Response);
+                }
+            } catch (error) {
+                if (mountedRef.current) {
+                    Toaster.errortop("Failed to fetch offers");
+                }
+            } finally {
+                if (mountedRef.current) {
+                    setLoading(false);
+                    setRefreshing(false);
+                }
+                if (inFlightFetchRef.current === request) {
+                    inFlightFetchRef.current = null;
+                }
+            }
+        })();
+
+        inFlightFetchRef.current = request;
+        return request;
     }, []);
 
     const handleRefresh = async () => {

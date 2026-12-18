@@ -38,6 +38,16 @@ const VariantEditScreen = () => {
         return Number.isFinite(parsed) ? parsed : 0;
     };
 
+    const isNonNegativePrice = (value) => {
+        const text = String(value ?? '').trim();
+        return /^\d+(?:\.\d{1,2})?$/.test(text) && Number.isFinite(Number(text)) && Number(text) >= 0;
+    };
+
+    const isNonNegativeInteger = (value) => {
+        const text = String(value ?? '').trim();
+        return /^\d+$/.test(text) && Number.isSafeInteger(Number(text)) && Number(text) >= 0;
+    };
+
     const convertWeightToKg = (value, unit) => {
         const parsed = parseFloat(value);
         if (!Number.isFinite(parsed)) return value || '';
@@ -157,11 +167,14 @@ const VariantEditScreen = () => {
         if (!variantData.variantname?.trim()) {
             newErrors.variantname = 'Variant name is required';
         }
-        if (!variantData.baseprice) {
-            newErrors.baseprice = 'Base price is required';
+        if (!isNonNegativePrice(variantData.baseprice)) {
+            newErrors.baseprice = 'Base price must be a valid non-negative number (up to 2 decimals)';
         }
-        if (!variantData.sellingprice) {
-            newErrors.sellingprice = 'Selling price is required';
+        if (!isNonNegativePrice(variantData.sellingprice)) {
+            newErrors.sellingprice = 'Selling price must be a valid non-negative number (up to 2 decimals)';
+        }
+        if (!isNonNegativeInteger(variantData.stockquantity)) {
+            newErrors.stockquantity = 'Stock quantity must be a non-negative whole number';
         }
 
         setErrors(newErrors);
@@ -177,10 +190,10 @@ const VariantEditScreen = () => {
             const payload = {
                 ...variantData,
                 weight: convertWeightToKg(variantData.weight, weightUnit),
-                baseprice: toNumberOrZero(variantData.baseprice),
-                sellingprice: toNumberOrZero(variantData.sellingprice),
+                baseprice: Number(variantData.baseprice),
+                sellingprice: Number(variantData.sellingprice),
                 discountpercentage: toNumberOrZero(variantData.discountpercentage),
-                stockquantity: toNumberOrZero(variantData.stockquantity),
+                stockquantity: Number(variantData.stockquantity),
                 luu: USER
             };
             const sku = normalizeSkuForSave(variantData.sku);
@@ -422,11 +435,12 @@ const VariantEditScreen = () => {
                                 <Text className="text-gray-600 mb-1">Stock Quantity</Text>
                                 <TextInput
                                     value={variantData.stockquantity?.toString()}
-                                    onChangeText={(text) => handleInputChange('stockquantity', text)}
+                                     onChangeText={(text) => handleInputChange('stockquantity', text)}
                                     editable={isEditing}
                                     keyboardType="numeric"
                                     className="border border-gray-300 rounded-lg p-3"
-                                />
+                                 />
+                                 {errors.stockquantity && <Text className="text-red-500 text-xs mt-1">{errors.stockquantity}</Text>}
                             </View>
                         </View>
                     </View>

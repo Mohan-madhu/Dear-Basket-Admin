@@ -40,8 +40,11 @@ const formatProductWeight = (weight) => {
     return `${formattedKg} kg`;
 };
 
+const formatCurrency = (value) => Number(value || 0).toFixed(2);
+
 
 const ProductView = ({ product, variants = [], selectedvariantid }) => {
+    const safeProduct = product || {};
 
 
     const allCart = useSelector((state) => state.cart.cart || []);
@@ -51,7 +54,7 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
     );
 
     const total = cart
-        .map((item) => item.price * item.orderquantity)
+        .map((item) => Number(item.price || 0) * Number(item.orderquantity || 0))
         .reduce((cur, prev) => cur + prev, 0);
 
 
@@ -107,7 +110,7 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
 
 
     const selectedVariantImages = Array.isArray(selectedVariant?.images)
-        ? selectedVariant.images
+        ? selectedVariant.images.filter(Boolean)
         : [];
     useEffect(() => {
         // Keep the selected image index valid when switching to a variant
@@ -210,7 +213,7 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
 
             // Then create the product image record
             const data = {
-                productid: product.productid,
+                productid: safeProduct.productid,
                 variantid: selectedVariant?.variantid,
                 imageurl: uploadRes.virtualPath,
                 imagetype: imageType,
@@ -436,10 +439,13 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
     };
 
 
+    const isAdmin = String(ROLE || '').toUpperCase() === 'ADMIN';
+
     const handleEditVariant = (variant) => {
+        if (!isAdmin) return;
         navigation.navigate('ProductVariantEditScreen', {
             variant: variant,
-            product: product,
+            product: safeProduct,
             variantAttributesold: variantAttributes,
             productAttributesold: productAttributes
         });
@@ -479,16 +485,16 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
             log("Added to favorites from product view:", selectedVariant?.variantname);
 
             const favoriteItem = {
-                ...product,
+                 ...safeProduct,
                 variantid: selectedVariant.variantid,
                 variantname: selectedVariant.variantname,
                 price: selectedVariant.sellingprice,
                 baseprice: selectedVariant.baseprice,
                 discount: selectedVariant.discountpercentage,
                 quantity: selectedVariant.stockquantity,
-                imageurl: selectedVariant.images?.[0] || product.imageurl,
+                 imageurl: selectedVariant.images?.[0] || safeProduct.imageurl,
                 orderquantity: 1,
-                product: product
+                product: safeProduct
             };
             dispatch(addToFavorites(favoriteItem));
         } else {
@@ -498,7 +504,7 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
     };
     const getCartItem = () => {
         return cartItems.find(item =>
-            item.productid === product.productid &&
+            item.productid === safeProduct.productid &&
             item.variantid === selectedVariant?.variantid
         );
     };
@@ -527,7 +533,7 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
         //   orderquantity: 1
         // };
 
-        const { variants, ...productWithoutVariants } = product;
+        const { variants, ...productWithoutVariants } = safeProduct;
 
         const cartProduct = {
             ...productWithoutVariants,
@@ -537,10 +543,10 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
             baseprice: selectedVariant.baseprice,
             discount: selectedVariant.discountpercentage,
             quantity: selectedVariant.stockquantity,
-            imageurl: selectedVariant.images?.[0] || product.imageurl,
+            imageurl: selectedVariant.images?.[0] || safeProduct.imageurl,
             orderquantity: 1,
 
-            product: product
+            product: safeProduct
         };
 
         dispatch(addToCart(cartProduct));
@@ -719,10 +725,10 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
 
 
                         <View className="p-4 bg-white mt-1">
-                            <Text className="text-2xl font-bold text-gray-900">{product.productname}</Text>
+                            <Text className="text-2xl font-bold text-gray-900">{safeProduct.productname}</Text>
                             <Text className="text-lg text-blue-600 mb-2">{selectedVariant?.variantname}</Text>
 
-                            {product.isfeatured && (
+                            {safeProduct.isfeatured && (
                                 <View className="bg-amber-100 px-2 py-1 rounded-full self-start mb-2">
                                     <Text className="text-amber-800 text-xs font-medium">Featured</Text>
                                 </View>
@@ -730,12 +736,12 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
 
                             <View className="flex-row items-center mb-3">
                                 <Text className="text-xl font-bold text-gray-900 mr-2">
-                                    Rs. {Number(selectedVariant?.sellingprice || 0).toFixed(2)}
+                                    ₹{formatCurrency(selectedVariant?.sellingprice)}
                                 </Text>
                                 {selectedVariant?.discountpercentage > 0 && (
                                     <>
                                         <Text className="text-sm text-gray-500 line-through mr-2">
-                                            Rs. {Number(selectedVariant?.baseprice || 0).toFixed(2)}
+                                            ₹{formatCurrency(selectedVariant?.baseprice)}
                                         </Text>
                                         <Text className="text-sm text-green-600">
                                             {selectedVariant?.discountpercentage}% OFF
@@ -744,13 +750,13 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
                                 )}
                             </View>
 
-                            <Text className="text-gray-700 mb-4">{product.fulldescription}</Text>
+                            <Text className="text-gray-700 mb-4">{safeProduct.fulldescription}</Text>
 
                             <View className="bg-white rounded-lg shadow-md p-4 mb-4">
                                 <Text className="text-lg font-bold text-gray-800 mb-3">About this item</Text>
                                 <View className="flex-row justify-between mb-2">
                                     <Text className="text-gray-600">Price:</Text>
-                                     <Text className="font-bold">Rs. {Number(selectedVariant?.sellingprice || 0).toFixed(2)}</Text>
+                                     <Text className="font-bold">₹{formatCurrency(selectedVariant?.sellingprice)}</Text>
                                 </View>
                                 {ROLE === 'ADMIN' && (
                                   <View className="flex-row justify-between mb-2">
@@ -793,7 +799,7 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
                                         <Pressable
                                             className="bg-gray-100 px-3 py-1.5 active:bg-gray-200"
                                             onPress={() => dispatch(decrementQuantity({
-                                                ...product,
+                                                ...safeProduct,
                                                 variantid: selectedVariant?.variantid
                                             }))}
                                             android_ripple={{ color: '#e5e7eb', borderless: false }}
@@ -810,7 +816,7 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
                                             disabled={!canIncrementCart()}
                                             className={`${canIncrementCart() ? "bg-gray-100" : "bg-gray-50"} px-3 py-1.5 active:bg-gray-200`}
                                             onPress={() => dispatch(incrementQuantity({
-                                                ...product,
+                                                ...safeProduct,
                                                 variantid: selectedVariant?.variantid
                                             }))}
                                             android_ripple={{ color: '#e5e7eb', borderless: false }}
@@ -827,10 +833,10 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
                                 {/* ADD TO CART SECTION - Place this right after the stock info */}
                                 <View className="flex-row items-center justify-between mt-4 mb-4 p-3 bg-gray-50 rounded-lg">
                                     <View className="flex-row items-center">
-                                        <Text className="text-lg font-semibold text-gray-900 mr-3">₹{(Number(selectedVariant?.sellingprice || 0) * (cartItem?.orderquantity || 0)).toFixed(2)}</Text>
+                                         <Text className="text-lg font-semibold text-gray-900 mr-3">₹{formatCurrency(Number(selectedVariant?.sellingprice || 0) * Number(cartItem?.orderquantity || 0))}</Text>
                                         {selectedVariant?.discountpercentage > 0 && (
                                             <Text className="text-sm text-gray-500 line-through">
-                                                ₹{(Number(selectedVariant?.baseprice || 0) * (cartItem?.orderquantity || 0)).toFixed(2)}
+                                                 ₹{formatCurrency(Number(selectedVariant?.baseprice || 0) * Number(cartItem?.orderquantity || 0))}
                                             </Text>
                                         )}
                                     </View>
@@ -851,7 +857,7 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
                                             <Pressable
                                                 className="bg-gray-100 px-4 py-2 active:bg-gray-200"
                                                 onPress={() => dispatch(decrementQuantity({
-                                                    ...product,
+                                                    ...safeProduct,
                                                     variantid: selectedVariant?.variantid
                                                 }))}
                                                 android_ripple={{ color: '#e5e7eb', borderless: false }}
@@ -867,7 +873,7 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
                                                 disabled={!canIncrementCart()}
                                                 className={`${canIncrementCart() ? "bg-gray-100" : "bg-gray-50"} px-4 py-2 active:bg-gray-200`}
                                                 onPress={() => dispatch(incrementQuantity({
-                                                    ...product,
+                                                    ...safeProduct,
                                                     variantid: selectedVariant?.variantid
                                                 }))}
                                                 android_ripple={{ color: '#e5e7eb', borderless: false }}
@@ -905,8 +911,8 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
                 {variantsLength === 0 && (
                     <>
                         <View className="p-4 bg-white mt-1">
-                            <Text className="text-2xl font-bold text-gray-900">{product.productname}</Text>
-                            <Text className="text-gray-700 mb-4">{product.shortdescription}</Text>
+                            <Text className="text-2xl font-bold text-gray-900">{safeProduct.productname}</Text>
+                            <Text className="text-gray-700 mb-4">{safeProduct.shortdescription}</Text>
 
                         </View>
 
@@ -944,6 +950,7 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
                                     variant={variant}
                                     isActive={variant?.variantid === selectedVariant?.variantid}
                                     handleEditVariant={handleEditVariant}
+                                    canManage={isAdmin}
                                 />
                             </TouchableOpacity>
                         ))}
@@ -960,8 +967,8 @@ const ProductView = ({ product, variants = [], selectedvariantid }) => {
 
             {showCard && <AddVariantCard productData={product} editProductData={selectedVariant} />} */}
 
-                {ROLE == "ADMIN" && (
-                    <AddVariantCard productData={product} />
+                {isAdmin && (
+                    <AddVariantCard productData={safeProduct} />
                 )}
                 {/* Image Zoom Modal */}
                 <Modal

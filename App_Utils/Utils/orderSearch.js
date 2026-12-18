@@ -2,6 +2,10 @@ const parseRows = (value) => {
   try {
     const parsed = typeof value === "string" ? JSON.parse(value) : value;
     if (Array.isArray(parsed)) return parsed;
+    if (parsed && typeof parsed === "object") {
+      if (Array.isArray(parsed.items)) return parsed.items;
+      if (Array.isArray(parsed.orderdata)) return parsed.orderdata;
+    }
     return parsed && typeof parsed === "object" ? [parsed] : [];
   } catch {
     return [];
@@ -64,6 +68,11 @@ const getProductFields = (row, { includeGenericName = false } = {}) => [
   row?.productName,
   row?.itemname,
   row?.itemName,
+  row?.product_name,
+  row?.item_name,
+  row?.itemtitle,
+  row?.itemTitle,
+  row?.milkname,
   row?.variantname,
   row?.variantName,
   row?.categoryname,
@@ -77,6 +86,11 @@ const getProductFields = (row, { includeGenericName = false } = {}) => [
   row?.product?.name,
   row?.product?.variantname,
   row?.product?.categoryname,
+  row?.product?.product_name,
+  row?.product?.item_name,
+  row?.item?.itemname,
+  row?.item?.name,
+  row?.title,
   includeGenericName ? row?.name : null,
 ];
 

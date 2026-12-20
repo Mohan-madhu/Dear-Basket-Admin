@@ -32,7 +32,7 @@ import {
     useSharedValue,
     withSpring,
 } from "react-native-reanimated";
-import { discountPercent } from "../../App_Utils/Utils/productPricing";
+import { discountPercent, formatRupees } from "../../App_Utils/Utils/productPricing";
 import { API, getUserFacingErrorMessage } from "../../App_Utils/Services/APIService";
 import Storage from "../../App_Utils/Services/StorageService";
 import * as Location from "expo-location";
@@ -900,7 +900,7 @@ const ViewCartScreen = () => {
                                     Item Total
                                 </Text>
                                 <Text className="text-base font-normal">
-                                     ?{formatCurrency(total)}
+                                     {formatRupees(total)}
                                 </Text>
                             </View>
 
@@ -909,7 +909,7 @@ const ViewCartScreen = () => {
                                     Delivery Fee
                                 </Text>
                                 <Text className="text-base font-bold text-orange-500">
-                                     {authoritativeDeliveryCharge === 0 ? "FREE" : `?${formatCurrency(authoritativeDeliveryCharge)}`}
+                                     {authoritativeDeliveryCharge === 0 ? "FREE" : formatRupees(authoritativeDeliveryCharge)}
                                 </Text>
                             </View>
 
@@ -918,7 +918,7 @@ const ViewCartScreen = () => {
                                     Taxes & Charges
                                 </Text>
                                 <Text className="text-base font-bold text-orange-500">
-                                     {`${formatCurrency(taxpercentage)}% - ?${formatCurrency(authoritativeTax)}`}
+                                     {`${formatCurrency(taxpercentage)}% - ${formatRupees(authoritativeTax)}`}
                                 </Text>
                             </View>
 
@@ -929,7 +929,7 @@ const ViewCartScreen = () => {
                                     To Pay
                                 </Text>
                                 <Text className="text-lg font-bold">
-                                     ?{formatCurrency(total + authoritativeTax + authoritativeDeliveryCharge)}
+                                     {formatRupees(total + authoritativeTax + authoritativeDeliveryCharge)}
                                 </Text>
                             </View>
 
@@ -981,7 +981,7 @@ const ViewCartScreen = () => {
                                                                     Fast Delivery
                                                                 </Text>
                                                                 <Text className="text-sm font-bold text-blue-600">
-                                                                     ?{formatCurrency(NORMAL_DELIVERY_CHARGE)}
+                                                                     {formatRupees(NORMAL_DELIVERY_CHARGE)}
                                                                 </Text>
                                                             </View>
                                                             <Text className="text-xs text-gray-500 mt-1">
@@ -1074,7 +1074,7 @@ const ViewCartScreen = () => {
                                                                     Switch to Fast Delivery
                                                                 </Text>
                                                                 <Text className="text-xs text-blue-700 mt-0.5">
-                                                                     Send separately for ?{formatCurrency(NORMAL_DELIVERY_CHARGE)}
+                                                                     Send separately for {formatRupees(NORMAL_DELIVERY_CHARGE)}
                                                                 </Text>
                                                             </View>
                                                         </View>

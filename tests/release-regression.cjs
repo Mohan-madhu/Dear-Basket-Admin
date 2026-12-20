@@ -15,8 +15,8 @@ const assert = require('node:assert/strict'),
 let detailAttempts = 0,
   drop = true,
   success = false;
-const rp = read(services + 'RazorpayService.js').replace(/^import .*$/m, '').replaceAll('export ', '');
-const pay = new Function('API', 'getUserFacingErrorMessage', 'require', rp + ';return payWithRazorpay')({
+const rp = read(services + 'RazorpayService.js').replace(/^import .*$/gm, '').replaceAll('export ', '');
+const pay = new Function('API', 'getUserFacingErrorMessage', 'require', 'checkoutErrorMessage', rp + ';return payWithRazorpay')({
   POST: async endpoint => endpoint === 'Payment/create-order' ? {
     keyId: 'qa',
     amount: 12000,
@@ -29,7 +29,7 @@ const pay = new Function('API', 'getUserFacingErrorMessage', 'require', rp + ';r
   open: async () => ({
     razorpay_payment_id: 'fixture'
   })
-}));
+}), require('../App_Utils/Utils/paymentErrorMessage').checkoutErrorMessage);
 const API = {
   POST: async (route, data) => {
     if (route === 'ProductOrder') {

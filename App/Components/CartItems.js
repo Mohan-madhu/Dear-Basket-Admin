@@ -11,6 +11,7 @@ import {
 
 import { useNavigation } from "@react-navigation/native";
 import { createLogger } from "../../App_Utils/Utils/logger";
+import { cartItemName } from "../../App_Utils/Utils/productPricing";
 import { FontAwesome, Ionicons } from "@expo/vector-icons";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming, withSpring } from "react-native-reanimated";
 
@@ -101,7 +102,7 @@ export default function CartScreen({ cart, favorites, onToggleFavorite }) {
     const handleRemoveItem = (item) => {
         Alert.alert(
             "Remove Item",
-            `Are you sure you want to remove ${item.name} from your cart?`,
+            `Are you sure you want to remove ${cartItemName(item)} from your cart?`,
             [
                 {
                     text: "Cancel",

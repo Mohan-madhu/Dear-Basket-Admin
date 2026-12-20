@@ -29,4 +29,11 @@ function cartItemName(item) {
   return text(item?.productname) || text(item?.name) || text(item?.variantname) || 'this item';
 }
 
-module.exports = { discountPercent, variantDiscount, cartPricing, cartItemName };
+function formatRupees(value) {
+  const amount = Number(value);
+  const text = (Number.isFinite(amount) ? amount : 0).toFixed(2)
+    .replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+  return '\u20b9' + text;
+}
+
+module.exports = { discountPercent, variantDiscount, cartPricing, cartItemName, formatRupees };

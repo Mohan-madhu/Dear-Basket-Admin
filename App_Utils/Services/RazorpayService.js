@@ -168,7 +168,7 @@ export async function payDailyMilkDeposit({ registration, userData }) {
     });
   } catch (error) {
     throw new PaymentError(
-      error?.description || error?.message || "Payment was cancelled. No registration was created.",
+      checkoutErrorMessage(error),
       "checkout",
       error
     );

@@ -52,6 +52,18 @@ test('native cancellation JSON is normalized without calling payment verificatio
   assert.deepEqual(calls, ['Payment/create-order']);
 });
 
+test('milk deposit cancellation uses the same safe message and never verifies a cancelled checkout', async () => {
+  const source = read('App_Utils/Services/RazorpayService.js').replace(/^import .*$/gm, '').replaceAll('export ', '');
+  const calls = [];
+  const nativeError = { code: 2, description: '{"error":{"reason":"payment_cancelled"}}' };
+  const pay = Function('API', 'getUserFacingErrorMessage', 'checkoutErrorMessage', 'require', source + ';return payDailyMilkDeposit;')({
+    POST: async route => { calls.push(route); return { depositId: 'qa-deposit', keyId: 'qa', amount: 19900, razorpayOrderId: 'qa-order' }; },
+  }, error => error.message, checkoutErrorMessage, () => ({ open: async () => { throw nativeError; } }));
+  await assert.rejects(pay({ registration: {}, userData: {} }), error =>
+    error.stage === 'checkout' && error.message === 'Payment cancelled.' && error.cause === nativeError);
+  assert.deepEqual(calls, ['Payment/dailymilk-deposit/create-order']);
+});
+
 test('unrecognized, malformed and network provider errors never expose raw payloads', () => {
   for (const error of [{ description: '{malformed' }, { description: '{"error":{"code":"BAD_REQUEST_ERROR","description":"provider internals"}}' }, {}]) {
     assert.equal(checkoutErrorMessage(error), 'Payment could not be completed. Check My Orders before trying again.');

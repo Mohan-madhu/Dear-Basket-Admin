@@ -768,7 +768,11 @@ const ViewCartScreen = () => {
 
                         await Storage.removeData(pendingOrderKey);
 
-                        Toaster.errortop(paymentError.message || "Payment cancelled. Please try again.");
+                        if (paymentError.stage === "checkout") {
+                            Alert.alert("Checkout closed", paymentError.message || "Check My Orders before paying again.");
+                        } else {
+                            Toaster.errortop(paymentError.message || "Payment cancelled. Please try again.");
+                        }
                         return;
                     }
 

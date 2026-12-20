@@ -18,6 +18,7 @@ import {
     decrementQuantity,
     clearNormalCart,
     removeFromCart,
+    refreshGroceryVariants,
 } from "../Redux/CartReducer";
 import { FontAwesome } from "@expo/vector-icons";
 import FontAwesome5 from "@expo/vector-icons/FontAwesome5";
@@ -31,7 +32,8 @@ import {
     useSharedValue,
     withSpring,
 } from "react-native-reanimated";
-import { API } from "../../App_Utils/Services/APIService";
+import { discountPercent } from "../../App_Utils/Utils/productPricing";
+import { API, getUserFacingErrorMessage } from "../../App_Utils/Services/APIService";
 import Storage from "../../App_Utils/Services/StorageService";
 import * as Location from "expo-location";
 import { Image } from 'expo-image';
@@ -173,6 +175,7 @@ const ViewCartScreen = () => {
     const [currentSection, setCurrentSection] = useState(1); // 1: Products, 2: Order Details, 3: Location
     const [deliveryOption, setDeliveryOption] = useState(1); // 1 for Fast Delivery, 2 for With Daily Milk
     const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+    const checkoutInProgress = useRef(false);
     const [paymentMethod, setPaymentMethod] = useState("ONLINE");
     const [featureSettings, setFeatureSettings] = useState(null);
     const allCart = useSelector((state) => state.cart.cart || []);
@@ -426,16 +429,7 @@ const ViewCartScreen = () => {
     }, [isdailymilkuser, deliveryOption]);
 
     const validateCartStockBeforeOrder = async () => {
-        const variantIds = cart
-            .map((item) => item?.variantid)
-            .filter(Boolean)
-            .map(String);
-
-        if (variantIds.length === 0) {
-            return { isValid: true, message: "", variantsById: new Map() };
-        }
-
-        const response = await API.GET("ProductVariant");
+        const response = await API.GET_FRESH("ProductVariant");
         const variants = Array.isArray(response?.Response)
             ? response.Response
             : Array.isArray(response)
@@ -444,19 +438,32 @@ const ViewCartScreen = () => {
         const variantsById = new Map(
             variants
                 .filter((variant) => variant?.variantid)
-                .map((variant) => [String(variant.variantid), variant])
+                .map((variant) => [String(variant.variantid).toLowerCase(), variant])
         );
 
+        const updates = {};
+        const changedPrices = [];
         const stockIssues = cart.reduce((issues, item) => {
-            const variantid = String(item?.variantid || "");
-            if (!variantid) return issues;
+            const variantid = String(item?.variantid || "").toLowerCase();
 
             const latestVariant = variantsById.get(variantid);
             const requestedQty = Number(item?.orderquantity || 0);
-            const availableQty = Number(latestVariant?.stockquantity ?? 0);
+            const stock = Number(latestVariant?.stockquantity ?? 0);
+            const limit = Number(latestVariant?.maxorderquantity);
+            const availableQty = limit > 0 ? Math.min(stock, limit) : stock;
             const isActive = latestVariant ? latestVariant?.isactive == null || isEnabledValue(latestVariant?.isactive) : false;
 
-            if (!latestVariant || !isActive || availableQty <= 0 || requestedQty > availableQty) {
+            const price = Number(latestVariant?.sellingprice);
+            if (isActive && latestVariant.sellingprice != null && Number.isFinite(price) && price >= 0) {
+                const baseprice = Number(latestVariant.baseprice ?? price);
+                updates[variantid] = { price, baseprice, discount: discountPercent(baseprice, price),
+                    quantity: stock, stockquantity: availableQty };
+                if (Math.round(price * 100) !== Math.round(Number(item.price) * 100)) {
+                    changedPrices.push(item.productname + ": ₹" + formatCurrency(item.price) + " → ₹" + formatCurrency(price));
+                }
+            }
+            if (!updates[variantid] || !Number.isSafeInteger(requestedQty) || requestedQty < 1 ||
+                !Number.isFinite(availableQty) || requestedQty > availableQty) {
                 issues.push({
                     name: [item?.productname, item?.variantname].filter(Boolean).join(" - ") || "Product",
                     requestedQty,
@@ -467,6 +474,11 @@ const ViewCartScreen = () => {
             return issues;
         }, []);
 
+        dispatch(refreshGroceryVariants(updates));
+        if (changedPrices.length) {
+            return { isValid: false, title: "Prices changed",
+                message: changedPrices.join("\n") + "\nReview your updated cart before paying." };
+        }
         if (!stockIssues.length) {
             return { isValid: true, message: "", variantsById };
         }
@@ -487,7 +499,7 @@ const ViewCartScreen = () => {
     };
 
     const ProceeedToPay = async () => {
-        if (isPlacingOrder) {
+        if (checkoutInProgress.current) {
             console.log("Already placing order, ignoring duplicate click");
             return;
         }
@@ -505,11 +517,8 @@ const ViewCartScreen = () => {
             return;
         }
 
-        let orderIdForCleanup = null;
-        let orderHeaderCreated = false;
-        let paymentWasStarted = false;
-
         try {
+            checkoutInProgress.current = true;
             setIsPlacingOrder(true);
             log("Proceeding to Payment");
 
@@ -562,7 +571,7 @@ const ViewCartScreen = () => {
             if (!stockCheck.isValid) {
                 setLoading(false);
                 Alert.alert(
-                    "Stock Changed",
+                    stockCheck.title || "Stock Changed",
                     stockCheck.message,
                     [{ text: "OK" }]
                 );
@@ -573,10 +582,12 @@ const ViewCartScreen = () => {
 
             const pendingOrderKey = `PENDING_CART_ORDER_${userData.transid}`;
             const cartFingerprint = JSON.stringify({
+                address, city, state, postalcode, latitudeNumber, longitudeNumber,
                 deliveryOption,
                 paymentMethod,
                 items: cart.map((item) => ({
                     variantid: item?.variantid,
+                    price: Number(item.price),
                     orderquantity: item?.orderquantity,
                 })),
             });
@@ -585,7 +596,6 @@ const ViewCartScreen = () => {
                 storedPendingOrder?.productorderid &&
                 storedPendingOrder?.cartFingerprint === cartFingerprint;
             let ProductOrderid = canResumePendingOrder ? storedPendingOrder.productorderid : uuidv4();
-            orderIdForCleanup = ProductOrderid;
             let selectedDeliveryType = null;
             let selectedOrderDate = null;
 
@@ -632,34 +642,7 @@ const ViewCartScreen = () => {
 
             console.log("Final Product Order ID:", ProductOrderid);
 
-            // This is also the server's pricing rule: free delivery is valid
-            // only for an active, approved Daily Milk customer.
-            const orderDetails = cart.map((cartitem) => ({
-                productorderdetailsid: uuidv4(),
-                productid: cartitem?.productid,
-                productname: cartitem?.productname,
-                productcode: cartitem?.productcode,
-                shortdescription: cartitem?.shortdescription,
-                fulldescription: cartitem?.fulldescription,
-                isfeatured: cartitem?.isfeatured,
-                isactive: cartitem?.isactive,
-                typename: cartitem?.typename,
-                typeid: cartitem?.typeid,
-                categoryname: cartitem?.categoryname,
-                categoryid: cartitem?.categoryid,
-                sectionname: cartitem?.sectionname,
-                sectionid: cartitem?.sectionid,
-                menuname: cartitem?.menuname,
-                menuid: cartitem?.menuid,
-                imageurl: cartitem?.imageurl,
-                variantid: cartitem?.variantid,
-                variantname: cartitem?.variantname,
-                price: cartitem?.price,
-                baseprice: cartitem?.baseprice,
-                discount: cartitem?.discount,
-                quantity: cartitem?.quantity,
-                orderquantity: cartitem?.orderquantity,
-            }));
+            const deliveryfeeValue = deliveryfee === "FREE" ? 0 : NORMAL_DELIVERY_CHARGE;
             const data = {
                 "productorderid": ProductOrderid,
                 "userid": userData?.transid,
@@ -669,9 +652,8 @@ const ViewCartScreen = () => {
                 "deliverytype": selectedDeliveryType,
                 "orderdate": selectedOrderDate,
                 "itemtotal": total,
-                "deliverycharge": authoritativeDeliveryCharge,
-                "tax": authoritativeTax,
-                "totalamount": total + authoritativeDeliveryCharge + authoritativeTax,
+                "deliverycharge": deliveryfeeValue,
+                "tax": (taxpercentage * total) / 100,
                 "deliveryaddress": address,
                 "deliverycity": city,
                 "deliverystate": state || "TAMIL NADU",
@@ -683,14 +665,18 @@ const ViewCartScreen = () => {
                 "orderplacedby": userData.name,
                 "rcu": userData.name,
                 "orderdata": JSON.stringify(cart),
-                "orderDetails": orderDetails,
                 "paymentmode": paymentMethod === "ONLINE" ? "Razorpay" : "COD",
                 "paymentstatus": "Pending"
             }
 
-            await Storage.storeData(pendingOrderKey, {
+            // Keep the same line IDs even when the server saved a line but its reply was lost.
+            const lineIds = cart.map((_, index) =>
+                (canResumePendingOrder && storedPendingOrder.lineIds?.[index]) || uuidv4()
+            );
+            await Storage.storeRequired(pendingOrderKey, {
                 productorderid: ProductOrderid,
                 cartFingerprint,
+                lineIds,
                 createdAt: new Date().toISOString(),
             });
 
@@ -704,19 +690,55 @@ const ViewCartScreen = () => {
                 log(orderMsg, "ERROR");
                 return;
             }
-            orderHeaderCreated = true;
 
-            if (Number(orderRes?.count) !== orderDetails.length) {
-                throw new Error("Checkout did not create all order items.");
+            setLoading(true, "Adding up the Cart Items to an Order...");
+            log("Adding up the Cart Items to an Order...");
+
+            for (let index = 0; index < cart.length; index++) {
+                const cartitem = cart[index];
+                setLoading(true, `Adding ${index + 1}. ${cartitem.productname + "(" + cartitem?.variantname + ")"} of ${cart.length} items to order...`);
+
+                const orderdetailsdata = {
+                    productorderdetailsid: lineIds[index],
+                    productorderid: ProductOrderid,
+                    productid: cartitem?.productid,
+                    productname: cartitem?.productname,
+                    productcode: cartitem?.productcode,
+                    shortdescription: cartitem?.shortdescription,
+                    fulldescription: cartitem?.fulldescription,
+                    isfeatured: cartitem?.isfeatured,
+                    isactive: cartitem?.isactive,
+                    typename: cartitem?.typename,
+                    typeid: cartitem?.typeid,
+                    categoryname: cartitem?.categoryname,
+                    categoryid: cartitem?.categoryid,
+                    sectionname: cartitem?.sectionname,
+                    sectionid: cartitem?.sectionid,
+                    menuname: cartitem?.menuname,
+                    menuid: cartitem?.menuid,
+                    imageurl: cartitem?.imageurl,
+                    variantid: cartitem?.variantid,
+                    variantname: cartitem?.variantname,
+                    price: cartitem?.price,
+                    baseprice: cartitem?.baseprice,
+                    discount: cartitem?.discount,
+                    quantity: cartitem?.quantity,
+                    orderquantity: cartitem?.orderquantity,
+                    rcu: userData.name
+                }
+
+                const res = await API.POST("ProductOrderDetails", orderdetailsdata);
+                var msg = res.message || res.Response;
+                log("Product Order Details Response :", msg);
             }
 
             let paymentResult = null;
             if (paymentMethod === "ONLINE") {
                 setLoading(false);
                 try {
-                    paymentWasStarted = true;
                     paymentResult = await payWithRazorpay({
                         orderType: "GROCERY",
+                        expectedAmount: total + data.tax + deliveryfeeValue,
                         orderId: ProductOrderid,
                         userData,
                         description: `Dear Basket order ${ProductOrderid}`,
@@ -750,10 +772,9 @@ const ViewCartScreen = () => {
                         return;
                     }
 
-                    Toaster.infotop("Payment received. We are confirming it - please check My Orders.");
-                    await Storage.removeData(pendingOrderKey);
-                    dispatch(clearNormalCart());
-                    navigation.navigate("MyOrdersScreen");
+                    Alert.alert("Payment unconfirmed", paymentError.message, [
+                        { text: "Check My Orders", onPress: () => navigation.navigate("MyOrdersScreen") },
+                    ]);
                     return;
                 }
             }
@@ -778,30 +799,11 @@ const ViewCartScreen = () => {
             navigation.navigate("MyOrdersScreen");
         } catch (error) {
             log(error.message, "ERROR");
-            // ProductOrder is created before its detail rows. Do not leave a
-            // placed header behind when detail creation or another pre-payment
-            // step fails; that could become an order with no/partial items.
-            if (orderHeaderCreated && !paymentWasStarted) {
-                try {
-                    await API.PUT("ProductOrder/cancel", {
-                        productorderid: orderIdForCleanup,
-                        ordercalcelledby: userData?.name || "Customer",
-                        ordercancelledreason: "Checkout could not create all order items",
-                        luu: userData?.name || "Customer",
-                    });
-                    await Storage.removeData(`PENDING_CART_ORDER_${userData?.transid}`);
-                } catch (cancelError) {
-                    log(`Failed to cancel incomplete order: ${cancelError.message}`, "ERROR");
-                }
-            }
-            Toaster.errortop(
-                orderHeaderCreated && !paymentWasStarted
-                    ? "Order could not be completed. No payment was taken; please try again."
-                    : "Error creating order. Please check My Orders before retrying."
-            );
+            Toaster.errortop(getUserFacingErrorMessage(error, "Error creating order"));
         } finally {
             setLoading(false);
-            setIsPlacingOrder(false); // ✅ IMPORTANT
+            checkoutInProgress.current = false;
+            setIsPlacingOrder(false);
 
         }
     };

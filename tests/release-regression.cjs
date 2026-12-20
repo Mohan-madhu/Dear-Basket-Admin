@@ -161,7 +161,7 @@ const run = new Function(...Object.keys(env), cartSrc.slice(cartSrc.indexOf('con
     replace: k => page = k
   });
   storage.set('USER', {});
-  storage.set('ROLE', 'CUSTOMER');
+  storage.set('ROLE', 'USER');
   await startup();
   assert.equal(page, 'Login');
   storage.set('ACCESS_TOKEN', 'new');

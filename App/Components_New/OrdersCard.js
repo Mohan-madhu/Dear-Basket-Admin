@@ -997,6 +997,7 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
     const buttonConfig = nextStatus ? getStatusButtonConfig(nextStatus) : null;
     const isCanReturnApplicableMilkOrder = Number(order?.isdailymilkuser) === 3;
     const isFastDeliveryOrder = Number(order?.isdailymilkuser) === 0;
+    const awaitingDeliveryClaim = isFastDeliveryOrder && nextStatus === 'Out for Delivery';
     const onStatusPress = () => {
       if (nextStatus === 'Delivered' && isCanReturnApplicableMilkOrder) {
         setMilkContainerReturned(1);
@@ -1015,8 +1016,9 @@ const OrderCard = ({ order, onOrderUpdate, enableReturnOrder = false, onReturnCr
 
     return (
       <View className="mt-2">
+        {awaitingDeliveryClaim && <Text className="mb-2 text-sm font-semibold text-amber-700">Packed — awaiting a delivery partner to accept this order.</Text>}
         <View className="flex-row">
-          {buttonConfig && (
+          {buttonConfig && !awaitingDeliveryClaim && (
             <TouchableOpacity
               onPress={onStatusPress}
               disabled={isSaving}

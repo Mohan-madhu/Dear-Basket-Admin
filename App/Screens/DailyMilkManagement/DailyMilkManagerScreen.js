@@ -21,6 +21,7 @@ import CenterState from "./components/CenterState";
 import useDailyMilkManager from "./hooks/useDailyMilkManager";
 import { getBookingPhase, hasValidBookingDates } from "./dailyMilkUtils";
 import DailyMilkCancellationActions from "./DailyMilkCancellationActions";
+import { getMilkExpiryReminder } from "../../../App_Utils/Utils/milkExpiryReminder";
 
 export default function DailyMilkManagerScreen({ refreshKey }) {
   const { setLoading } = useLoading();
@@ -36,13 +37,16 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
     submitDemo,
   } = useDailyMilkManager({ refreshKey, setLoading });
   const [modeOverride, setModeOverride] = useState(null);
+  const [renewalBooking, setRenewalBooking] = useState(null);
+  const expiryReminder = useMemo(() => getMilkExpiryReminder(bookings), [bookings]);
 
   const phaseInfo = useMemo(() => getBookingPhase(bookings), [bookings]);
   const registrationStatus = Number(registration?.status);
   const renewalSource = useMemo(() => {
+    if (hasValidBookingDates(renewalBooking)) return [renewalBooking];
     if (hasValidBookingDates(phaseInfo.latestBooking)) return [phaseInfo.latestBooking];
     return phaseInfo.validBookings.filter(hasValidBookingDates);
-  }, [phaseInfo.latestBooking, phaseInfo.validBookings]);
+  }, [renewalBooking, phaseInfo.latestBooking, phaseInfo.validBookings]);
   const statusKey = useMemo(() => {
     const ids = phaseInfo.activeBookings.map((item) => item?.transid).filter(Boolean).join("-");
     return ids || phaseInfo.latestBooking?.transid || "daily-milk-status";
@@ -52,6 +56,7 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
     setLoading(true, "Refreshing Daily Milk...");
     try {
       setModeOverride(null);
+      setRenewalBooking(null);
       await refreshAll({ silent: true });
     } finally {
       setLoading(false);
@@ -278,6 +283,28 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
   if (phaseInfo.phase === "active") {
     return (
       <View className="flex-1 bg-slate-950">
+        {expiryReminder && (
+          <View accessibilityRole="alert" className="mx-4 mt-3 rounded-2xl border border-amber-500 bg-slate-800 p-4">
+            <Text className="text-amber-200 text-lg font-bold">
+              {expiryReminder.daysRemaining === 0 ? "Booking Ends Today" : "Booking Expiring Soon"}
+            </Text>
+            {expiryReminder.bookings.map((booking) => (
+              <TouchableOpacity
+                key={booking.transid}
+                accessibilityRole="button"
+                accessibilityLabel={`Renew ${booking.productname || "milk booking"}`}
+                onPress={() => {
+                  setRenewalBooking(booking);
+                  setModeOverride("renewal");
+                }}
+                className="mt-2 rounded-xl bg-cyan-500 px-3 py-3"
+              >
+                <Text className="text-slate-950 font-bold">Renew {booking.productname || "milk booking"}</Text>
+                <Text className="text-slate-950">Ends {String(booking.bookingenddate).slice(0, 10)}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
         <DailyMilkStatus
           key={statusKey}
           BookingData={phaseInfo.activeBookings}

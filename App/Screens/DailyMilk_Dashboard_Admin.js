@@ -1,3 +1,4 @@
+import { getRegularQty, getExtraQty, getPregnancyQty, getCancelledQty, isCancelledRow, getTotalQty, getUnitPrice, getEffectiveAmount, getQtyByFilter, getAmountByFilter, splitRowToEntries, sumDisplayLitres } from "../../App_Utils/Utils/milkDashboardMath";
 import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, TouchableOpacity, Alert, ScrollView } from "react-native";
 import Animated, {
@@ -41,52 +42,9 @@ const toNumber = (value) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-const getRegularQty = (row) => {
-  if (row?.adjustedquantity !== null && row?.adjustedquantity !== undefined && row?.adjustedquantity !== "") {
-    return toNumber(row.adjustedquantity);
-  }
-  return toNumber(row?.regular_quantity ?? row?.quantity);
-};
-const hasAdjustedQty = (row) =>
-  row?.adjustedquantity !== null && row?.adjustedquantity !== undefined && row?.adjustedquantity !== "";
-const getExtraQty = (row) => toNumber(row?.extra_quantity ?? row?.extra);
-const getPregnancyQty = (row) => toNumber(row?.pregnancy_quantity);
-const getCancelledQty = (row) => toNumber(row?.cancelled_quantity);
-const getTotalQty = (row) => {
-  if (hasAdjustedQty(row)) {
-    return getRegularQty(row) + getExtraQty(row) + getPregnancyQty(row);
-  }
-  const total = toNumber(row?.total_quantity);
-  if (total > 0 || getCancelledQty(row) > 0 || isDailyMilkCancelled(row?.cancelled)) {
-    return total;
-  }
-  return getRegularQty(row) + getExtraQty(row) + getPregnancyQty(row);
-};
-const getUnitPrice = (row) => {
-  const regularQty = toNumber(row?.quantity ?? row?.regular_quantity);
-  const amount = toNumber(row?.amount);
-  return regularQty > 0 ? amount / regularQty : 0;
-};
-const getEffectiveAmount = (row) => getUnitPrice(row) * getTotalQty(row);
-const getQtyByFilter = (row, filterType) => {
-  if (filterType === "daily") return isCancelledRow(row) ? 0 : getRegularQty(row);
-  if (filterType === "extra") return isCancelledRow(row) ? 0 : getExtraQty(row);
-  if (filterType === "pregnancy") return isCancelledRow(row) ? 0 : getPregnancyQty(row);
-  if (filterType === "cancelled") return getCancelledQty(row);
-  return getTotalQty(row);
-};
-const getAmountByFilter = (row, filterType) => {
-  if (filterType === "pregnancy") return 0;
-  if (filterType === "all") {
-    return getUnitPrice(row) * (getRegularQty(row) + getExtraQty(row));
-  }
-  return getUnitPrice(row) * getQtyByFilter(row, filterType);
-};
-
-const isCancelledRow = (row) => isDailyMilkCancelled(row?.cancelled) || getCancelledQty(row) > 0;
-const hasExtraQty = (row) => getExtraQty(row) > 0;
-const hasPregnancyQty = (row) => getPregnancyQty(row) > 0;
-const hasRegularQty = (row) => getRegularQty(row) > 0;
+const hasExtraQty = row => getExtraQty(row) > 0;
+const hasPregnancyQty = row => getPregnancyQty(row) > 0;
+const hasRegularQty = row => getRegularQty(row) > 0;
 
 const getDateRangeByType = (type) => {
   const today = new Date();
@@ -156,7 +114,7 @@ const matchesSessionFilter = (row, filterType) => {
   const deliveryType = normalizeDeliveryType(row?.milkdeliverytype);
 
   if (filterType === "other") {
-    return deliveryType === "other";
+    return !["morning", "evening"].includes(deliveryType);
   }
 
   return deliveryType === filterType;
@@ -202,65 +160,6 @@ const getStatusMetaByType = (entryType) => {
   };
 };
 
-const splitRowToEntries = (row) => {
-  const entries = [];
-  const regularQty = getRegularQty(row);
-  const extraQty = getExtraQty(row);
-  const pregnancyQty = getPregnancyQty(row);
-  const cancelledQty = getCancelledQty(row);
-  const unitPrice = getUnitPrice(row);
-
-  if (isCancelledRow(row)) {
-    if (cancelledQty > 0) {
-      entries.push({
-        ...row,
-        entryType: "cancelled",
-        displayQuantity: cancelledQty,
-        displayAmount: unitPrice * cancelledQty,
-      });
-    }
-    return entries;
-  }
-
-  if (regularQty > 0) {
-    entries.push({
-      ...row,
-      entryType: "daily",
-      displayQuantity: regularQty,
-      displayAmount: unitPrice * regularQty,
-    });
-  }
-
-  if (extraQty > 0) {
-    entries.push({
-      ...row,
-      entryType: "extra",
-      displayQuantity: extraQty,
-      displayAmount: unitPrice * extraQty,
-    });
-  }
-
-  if (pregnancyQty > 0) {
-    entries.push({
-      ...row,
-      entryType: "pregnancy",
-      displayQuantity: pregnancyQty,
-      displayAmount: 0,
-    });
-  }
-
-  if (!entries.length) {
-    entries.push({
-      ...row,
-      entryType: "daily",
-      displayQuantity: getTotalQty(row),
-      displayAmount: getEffectiveAmount(row),
-    });
-  }
-
-  return entries;
-};
-
 /* ----------------------------- FILTERS ----------------------------- */
 
 const DATE_FILTERS = [
@@ -286,10 +185,11 @@ const SESSION_FILTERS = [
   { key: "other", label: "Other", icon: "more-horiz" },
 ];
 
-const buildProductFilters = (rows) => {
+const buildProductFilters = (rows, entryFilter = "all") => {
   const map = new Map();
+  const visibleRows = (rows || []).filter((row) => matchesEntryFilter(row, entryFilter));
 
-  (rows || []).forEach((row) => {
+  visibleRows.forEach((row) => {
     const key = getProductKey(row);
     if (!key) return;
 
@@ -300,7 +200,7 @@ const buildProductFilters = (rows) => {
       orders: 0,
     };
 
-    existing.litres += getTotalQty(row);
+    existing.litres += getQtyByFilter(row, entryFilter);
     existing.orders += 1;
     map.set(key, existing);
   });
@@ -309,8 +209,8 @@ const buildProductFilters = (rows) => {
     {
       key: "all",
       label: "All Products",
-      litres: (rows || []).reduce((sum, row) => sum + getTotalQty(row), 0),
-      orders: (rows || []).length,
+      litres: visibleRows.reduce((sum, row) => sum + getQtyByFilter(row, entryFilter), 0),
+      orders: visibleRows.length,
     },
     ...Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label)),
   ];
@@ -323,7 +223,7 @@ const buildProductBreakdown = (rows, entryFilter = "all") => {
     const entries = splitRowToEntries(row).filter(
       (entry) => entryFilter === "all" || entry.entryType === entryFilter
     );
-    const litres = entries.reduce((sum, entry) => sum + toNumber(entry.displayQuantity), 0);
+    const litres = sumDisplayLitres(entries, entryFilter);
     const amount = entries.reduce((sum, entry) => sum + toNumber(entry.displayAmount), 0);
     if (litres <= 0 && amount <= 0) return;
 
@@ -472,7 +372,7 @@ const DashboardSummary = ({ data, entryFilter, rangeLabel, fromDate, toDate }) =
     const extraMilkLitres = sumQty(extraEntries);
     const pregnancyMilkLitres = sumQty(pregnancyEntries);
     const cancelledLitres = sumQty(cancelledEntries);
-    const totalFinalLitres = sumQty(visibleEntries);
+    const totalFinalLitres = sumDisplayLitres(visibleEntries, entryFilter);
 
     return {
       dailyMilkUsers,
@@ -1320,8 +1220,8 @@ const DailyMilk_Dashboard_Admin = () => {
   }, [dashboardRows, selectedSessionFilter]);
 
   const productFilters = useMemo(
-    () => buildProductFilters(sessionFilteredRows),
-    [sessionFilteredRows]
+    () => buildProductFilters(sessionFilteredRows, selectedEntryFilter),
+    [sessionFilteredRows, selectedEntryFilter]
   );
 
   useEffect(() => {

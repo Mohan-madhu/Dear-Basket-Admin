@@ -1,3 +1,4 @@
+import { navigationRef } from "./AuthNavigationService";
 import { Config } from "../../config";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -202,6 +203,7 @@ export const clearApiGetCache = async () => {
 };
 
 const fetchWithTimeout = async (url, options, timeout = 60000) => {
+  const method = String(options?.method || "GET").toUpperCase();
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
   const requestOptions = {
     ...options,
@@ -219,8 +221,26 @@ const fetchWithTimeout = async (url, options, timeout = 60000) => {
   });
 
   try {
-    const response = await Promise.race([fetch(url, requestOptions), timeoutPromise]);
-    const raw = await response.text();
+    const { response, raw } = await Promise.race([
+      (async () => {
+        const response = await fetch(url, requestOptions);
+        if (response.status === 401 && options.headers?.Authorization) {
+          const token = await readAccessToken();
+          if (token && options.headers.Authorization === `Bearer ${token}`) {
+            await AsyncStorage.multiRemove([AUTH_TOKEN_KEY, "USER", "USERID", "ROLE", "DATA"]);
+            await clearApiGetCache();
+            if (navigationRef.isReady()) {
+              navigationRef.resetRoot({ index: 0, routes: [{ name: "Login" }] });
+            }
+          }
+          const error = new Error("Your session expired. Please sign in again.");
+          error.status = 401;
+          throw error;
+        }
+        return { response, raw: await response.text() };
+      })(),
+      timeoutPromise,
+    ]);
     const contentType = response.headers?.get?.("content-type") || "";
     const isJsonLike =
       contentType.toLowerCase().includes("application/json") ||
@@ -249,9 +269,6 @@ const fetchWithTimeout = async (url, options, timeout = 60000) => {
     }
 
     if (!response.ok) {
-      if (response.status === 401) {
-        await AsyncStorage.removeItem(AUTH_TOKEN_KEY);
-      }
       const error = new Error(
         data.Message ||
           data.message ||
@@ -276,6 +293,7 @@ const fetchWithTimeout = async (url, options, timeout = 60000) => {
         : getUserFacingErrorMessage(error)
     );
     safeError.status = error?.status;
+    safeError.mutationUncertain = mutationUncertain;
     safeError.recoverable = isRecoverableTransportError(error);
     throw safeError;
   } finally {
@@ -295,15 +313,20 @@ const apiRequest = async (endpoint, method = "GET", body = null) => {
     // Never log request options: POST bodies can contain passwords, tokens,
     // addresses, or payment data.
     if (__DEV__) console.log("Endpoint : ", `${BASE_URL}/${endpoint}`, method);
-    const attempts = method === "GET" ? SAFE_READ_RETRY_ATTEMPTS + 1 : 1;
+    const milkReport = method === "GET" && [
+      "DailyMilkBooking", "DailyMilkStatus/DailyMilkAccountsDashboard",
+    ].includes(normalizeEndpoint(endpoint));
+    const attempts = method === "GET" ? (milkReport ? 2 : SAFE_READ_RETRY_ATTEMPTS + 1) : 1;
     let lastError;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       try {
-        return await fetchWithTimeout(`${BASE_URL}/${endpoint}`, options, 15000);
+        return await fetchWithTimeout(`${BASE_URL}/${endpoint}`, options, milkReport ? 30000 : 15000);
       } catch (error) {
         lastError = error;
         if (attempt >= attempts - 1 || !isRecoverableTransportError(error)) break;
-        await wait(RETRY_DELAYS_MS[attempt] || RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1]);
+        await wait(milkReport ? 750 : RETRY_DELAYS_MS[attempt] || RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1]);
+        const headers = await buildHeaders();
+        if (headers.Authorization !== options.headers.Authorization) throw error;
       }
     }
     throw lastError;
@@ -314,6 +337,7 @@ const apiRequest = async (endpoint, method = "GET", body = null) => {
       endpoint,
       message: error?.message || "Unknown error",
     });
+    const mutationUncertain = Boolean(error?.mutationUncertain);
     const safeError = new Error(getUserFacingErrorMessage(error));
     Object.assign(safeError, {
       status: error?.status,

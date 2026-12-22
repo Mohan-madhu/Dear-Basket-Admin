@@ -5,7 +5,7 @@ import {
     TouchableOpacity,
     ScrollView,
     StatusBar,
-    Dimensions,
+    useWindowDimensions,
     ActivityIndicator,
     Modal,
     TouchableWithoutFeedback,
@@ -15,21 +15,12 @@ import {
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { API } from "../../App_Utils/Services/APIService";
 import Toaster from "../../App_Utils/Services/ToastService";
-import { MaterialIcons, AntDesign, Feather } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { format } from 'date-fns';
-
-const { width, height } = Dimensions.get("window");
-
-const parseCalendarDate = (value) => {
-    const datePart = String(value || '').slice(0, 10);
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
-    return match
-        ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
-        : new Date(value);
-};
+import { MaterialIcons, Feather } from '@expo/vector-icons';
+import OfferScreenHeader from "../../App_Utils/UI/OfferScreenHeader";
+import { offerIsActive, formatOfferDate } from "../../App_Utils/Utils/offerPresentation";
 
 const ViewOffersPage = () => {
+    const { height } = useWindowDimensions();
     const [offers, setOffers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -59,7 +50,7 @@ const ViewOffersPage = () => {
                 const getOffers = forceFresh && API.GET_FRESH ? API.GET_FRESH : API.GET;
                 const res = await getOffers("Offers");
                 if (mountedRef.current && res && res.Response) {
-                    setOffers(res.Response);
+                    setOffers(Array.isArray(res.Response) ? res.Response : []);
                 }
             } catch (error) {
                 if (mountedRef.current) {
@@ -93,6 +84,8 @@ const ViewOffersPage = () => {
 
     const renderOfferItem = (offer) => (
         <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`View offer ${offer.offertitle || "details"}`}
             onPress={() => {
                 setSelectedOffer(offer);
                 setShowModal(true);
@@ -101,15 +94,15 @@ const ViewOffersPage = () => {
                 styles.offerCard,
                 {
                     borderLeftWidth: 5,
-                    borderLeftColor: offer.isactive ? '#10B981' : '#EF4444'
+                    borderLeftColor: offerIsActive(offer.isactive) ? '#10B981' : '#EF4444'
                 }
             ]}
         >
             <View style={styles.cardHeader}>
                 <Text style={styles.offerTitle}>{offer.offertitle}</Text>
                 <View style={styles.statusBadge}>
-                    <Text style={[styles.statusText, { color: offer.isactive ? '#10B981' : '#EF4444' }]}>
-                        {offer.isactive ? 'Active' : 'Inactive'}
+                    <Text style={[styles.statusText, { color: offerIsActive(offer.isactive) ? '#10B981' : '#EF4444' }]}>
+                        {offerIsActive(offer.isactive) ? 'Active' : 'Inactive'}
                     </Text>
                 </View>
             </View>
@@ -122,7 +115,7 @@ const ViewOffersPage = () => {
                 <View style={styles.dateContainer}>
                     <Feather name="calendar" size={14} color="#6B7280" />
                     <Text style={styles.dateText}>
-                        {format(parseCalendarDate(offer.startdate), 'MMM dd')} - {format(parseCalendarDate(offer.enddate), 'MMM dd, yyyy')}
+                        {formatOfferDate(offer.startdate)} - {formatOfferDate(offer.enddate)}
                     </Text>
                 </View>
 
@@ -145,51 +138,19 @@ const ViewOffersPage = () => {
 
     return (
         <>
-            <StatusBar barStyle="light-content" backgroundColor="#4C51BF" />
-            <LinearGradient
-                colors={["#4C51BF", "#5A67D8", "#667EEA"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={{ flex: 1 }}
-            >
-                {/* Header */}
-                <View style={styles.header}>
-                    <TouchableOpacity
-                        onPress={() => navigation.goBack()}
-                        style={styles.backButton}
-                    >
-                        <AntDesign name="arrowleft" size={24} color="white" />
-                    </TouchableOpacity>
-                    <Text style={styles.headerTitle}>All Offers</Text>
-                    <TouchableOpacity
-                        onPress={() => navigation.navigate('OfferCreateScreen')}
-                        style={styles.addButton}
-                    >
-                        <Feather name="plus" size={24} color="white" />
-                    </TouchableOpacity>
-                </View>
-
-                {/* Content */}
-   <ScrollView
-    className="p-5 flex-1 bg-white mx-3 rounded-3xl mb-10"
-    contentContainerStyle={{
-        paddingBottom: 20, // Add some bottom padding
-        flexGrow: 1, // Ensures proper scrolling behavior
-        paddingBottom: 30,
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
-        minHeight: height - 120,
-    }}
-    showsVerticalScrollIndicator={false}
-    refreshControl={
-        <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-            colors={["#4C51BF"]}
-            tintColor="#4C51BF"
-        />
-    }
->
+            <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+            <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
+                <OfferScreenHeader
+                    title="Product Offers"
+                    subtitle={loading ? 'Loading offers…' : `${offers.length} offers · pull down to refresh`}
+                    onCreate={() => navigation.navigate('OfferCreateScreen')}
+                />
+                <ScrollView
+                    style={{ flex: 1 }}
+                    contentContainerStyle={styles.scrollContainer}
+                    showsVerticalScrollIndicator={false}
+                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={["#2563eb"]} tintColor="#2563eb" />}
+                >
     {loading ? (
         <ActivityIndicator size="large" color="#4C51BF" style={styles.loader} />
     ) : offers.length === 0 ? (
@@ -205,7 +166,7 @@ const ViewOffersPage = () => {
         </View>
     ) : (
         offers.map((offer, index) => (
-            <View key={index}>
+            <View key={offer.offerid || offer.transid || index}>
                 {renderOfferItem(offer)}
             </View>
         ))
@@ -221,25 +182,25 @@ const ViewOffersPage = () => {
                     <TouchableWithoutFeedback onPress={closeModal}>
                         <View style={styles.modalOverlay}>
                             <TouchableWithoutFeedback>
-                                <View style={styles.modalContent}>
+                                <View style={[styles.modalContent, { maxHeight: height * 0.85 }]}>
                                     {selectedOffer && (
                                         <>
                                             <View style={styles.modalHeader}>
                                                 <Text style={styles.modalTitle}>{selectedOffer.offertitle}</Text>
                                                 <View style={[
                                                     styles.modalStatus,
-                                                    { backgroundColor: selectedOffer.isactive ? '#ECFDF5' : '#FEF2F2' }
+                                                    { backgroundColor: offerIsActive(selectedOffer.isactive) ? '#ECFDF5' : '#FEF2F2' }
                                                 ]}>
                                                     <Text style={[
                                                         styles.modalStatusText,
-                                                        { color: selectedOffer.isactive ? '#10B981' : '#EF4444' }
+                                                        { color: offerIsActive(selectedOffer.isactive) ? '#10B981' : '#EF4444' }
                                                     ]}>
-                                                        {selectedOffer.isactive ? 'ACTIVE' : 'INACTIVE'}
+                                                        {offerIsActive(selectedOffer.isactive) ? 'ACTIVE' : 'INACTIVE'}
                                                     </Text>
                                                 </View>
                                             </View>
 
-                                            <ScrollView style={styles.modalScroll} showsVerticalScrollIndicator={false}>
+                                            <ScrollView style={[styles.modalScroll, { maxHeight: height * 0.5 }]} showsVerticalScrollIndicator={false}>
                                                 <View style={styles.detailRow}>
                                                     <Feather name="type" size={20} color="#6B7280" />
                                                     <Text style={styles.detailLabel}>Offer Type:</Text>
@@ -277,7 +238,7 @@ const ViewOffersPage = () => {
                                                     <Feather name="calendar" size={20} color="#6B7280" />
                                                     <Text style={styles.detailLabel}>Start Date:</Text>
                                                     <Text style={styles.detailValue}>
-                                                         {format(parseCalendarDate(selectedOffer.startdate), 'MMM dd, yyyy')}
+                                                         {formatOfferDate(selectedOffer.startdate)}
                                                     </Text>
                                                 </View>
 
@@ -285,7 +246,7 @@ const ViewOffersPage = () => {
                                                     <Feather name="calendar" size={20} color="#6B7280" />
                                                     <Text style={styles.detailLabel}>End Date:</Text>
                                                     <Text style={styles.detailValue}>
-                                                         {format(parseCalendarDate(selectedOffer.enddate), 'MMM dd, yyyy')}
+                                                         {formatOfferDate(selectedOffer.enddate)}
                                                     </Text>
                                                 </View>
 
@@ -316,6 +277,10 @@ const ViewOffersPage = () => {
                                             <View style={styles.modalButtons}>
                                                 <TouchableOpacity
                                                     style={styles.closeButton}
+                                                    accessibilityRole="button"
+                                                    accessibilityLabel="Close offer details"
+                                                    accessibilityRole="button"
+                                                    accessibilityLabel="Close offer details"
                                                     onPress={closeModal}
                                                 >
                                                     <Text style={styles.closeButtonText}>Close</Text>
@@ -328,46 +293,21 @@ const ViewOffersPage = () => {
                         </View>
                     </TouchableWithoutFeedback>
                 </Modal>
-            </LinearGradient>
+            </View>
         </>
     );
 };
 
 const styles = StyleSheet.create({
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: 20,
-        paddingTop: 50,
-        paddingBottom: 20,
-    },
-    backButton: {
-        padding: 8,
-    },
-    headerTitle: {
-        fontSize: 22,
-        fontWeight: 'bold',
-        color: 'white',
-    },
-    addButton: {
-        padding: 8,
-    },
-    scrollContainer: {
-        padding: 16,
-        paddingBottom: 30,
-        backgroundColor: "#FFFFFF",
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
-        minHeight: height - 120,
-    },
+    scrollContainer: { padding: 16, paddingBottom: 32, flexGrow: 1, width: '100%', maxWidth: 880, alignSelf: 'center' },
     loader: {
-        marginTop: 100,
+        marginTop: 36,
     },
     emptyState: {
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 40,
+        paddingVertical: 40,
+        paddingHorizontal: 20,
     },
     emptyText: {
         fontSize: 18,
@@ -376,7 +316,7 @@ const styles = StyleSheet.create({
         marginBottom: 24,
     },
     createButton: {
-        backgroundColor: '#4C51BF',
+        backgroundColor: '#2563eb',
         paddingVertical: 12,
         paddingHorizontal: 24,
         borderRadius: 8,
@@ -399,7 +339,9 @@ const styles = StyleSheet.create({
     cardHeader: {
         flexDirection: 'row',
         justifyContent: 'space-between',
-        alignItems: 'center',
+        alignItems: 'flex-start',
+        flexWrap: 'wrap',
+        gap: 8,
         marginBottom: 8,
     },
     offerTitle: {
@@ -425,6 +367,8 @@ const styles = StyleSheet.create({
     },
     cardFooter: {
         flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 10,
         justifyContent: 'space-between',
         alignItems: 'center',
     },
@@ -444,19 +388,20 @@ const styles = StyleSheet.create({
         borderRadius: 12,
     },
     offerValueText: {
-        fontSize: 10,
-        fontWeight: '600',
-        color: '#3B82F6',
+        fontSize: 13,
+        fontWeight: '700',
+        color: '#1d4ed8',
     },
     modalOverlay: {
         flex: 1,
         backgroundColor: 'rgba(0, 0, 0, 0.5)',
         justifyContent: 'center',
         alignItems: 'center',
+        padding: 16,
     },
     modalContent: {
-        width: width - 40,
-        maxHeight: height * 0.8,
+        width: '100%',
+        maxWidth: 560,
         backgroundColor: 'white',
         borderRadius: 16,
         padding: 20,
@@ -468,6 +413,8 @@ const styles = StyleSheet.create({
     },
     modalHeader: {
         flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 8,
         justifyContent: 'space-between',
         alignItems: 'center',
         marginBottom: 16,
@@ -488,7 +435,6 @@ const styles = StyleSheet.create({
         fontWeight: 'bold',
     },
     modalScroll: {
-        maxHeight: height * 0.5,
         marginBottom: 16,
     },
     detailRow: {
@@ -501,7 +447,7 @@ const styles = StyleSheet.create({
         color: '#6B7280',
         marginLeft: 8,
         marginRight: 4,
-        width: 100,
+        width: 90,
     },
     detailValue: {
         fontSize: 14,
@@ -531,7 +477,7 @@ const styles = StyleSheet.create({
         justifyContent: 'flex-end',
     },
     closeButton: {
-        backgroundColor: '#4C51BF',
+        backgroundColor: '#2563eb',
         paddingVertical: 10,
         paddingHorizontal: 20,
         borderRadius: 8,

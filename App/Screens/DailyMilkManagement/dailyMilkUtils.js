@@ -1,29 +1,20 @@
-export function normalizeDate(input) {
-  if (!input) return null;
-  const date =
-    typeof input === "string" || typeof input === "number"
-      ? new Date(input)
-      : new Date(input);
+import { calendarDay, hasValidBookingDates as validBookingDates } from "../../../App_Utils/Utils/milkExpiryReminder";
 
-  if (Number.isNaN(date.getTime())) return null;
-  date.setHours(0, 0, 0, 0);
-  return date;
+export function normalizeDate(input) {
+  const day = calendarDay(input);
+  return day === null ? null : new Date(day);
 }
 
 export function hasValidBookingDates(booking) {
-  if (!booking?.bookingstartdate || !booking?.bookingenddate) return false;
-  return Boolean(
-    normalizeDate(booking.bookingstartdate) &&
-      normalizeDate(booking.bookingenddate)
-  );
+  return validBookingDates(booking);
 }
 
 export function getValidBookings(bookings) {
-  return Array.isArray(bookings) ? bookings.filter(hasValidBookingDates) : [];
+  return Array.isArray(bookings) ? bookings.filter((booking) => Number(booking?.status) === 1 && hasValidBookingDates(booking)) : [];
 }
 
-export function getBookingPhase(bookings) {
-  const today = normalizeDate(new Date());
+export function getBookingPhase(bookings, now = new Date()) {
+  const today = normalizeDate(now);
   const validBookings = getValidBookings(bookings).sort((a, b) => {
     const aEnd = normalizeDate(a.bookingenddate)?.getTime() || 0;
     const bEnd = normalizeDate(b.bookingenddate)?.getTime() || 0;
@@ -86,6 +77,7 @@ export function formatDisplayDate(value) {
   const date = normalizeDate(value);
   if (!date) return "N/A";
   return date.toLocaleDateString("en-IN", {
+    timeZone: "UTC",
     day: "2-digit",
     month: "short",
     year: "numeric",

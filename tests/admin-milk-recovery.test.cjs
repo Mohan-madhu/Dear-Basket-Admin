@@ -37,7 +37,8 @@ test('report retries are bounded, session-specific and never replay writes', asy
   await assert.rejects(report.run('DailyMilkStatus/DailyMilkAccountsDashboard'), /Network/);
   assert.deepEqual(report.delays, [30000, 750, 30000]);
   const write = transport(offline);
-  await assert.rejects(write.run('DailyMilkBooking', 'POST', {}), /Network/);
+  await assert.rejects(write.run('DailyMilkBooking', 'POST', {}), error =>
+    error.mutationUncertain === true && /Refresh to verify/.test(error.message));
   assert.deepEqual(write.delays, [15000]);
   let session = 0;
   const changed = transport(offline, async () => JSON.stringify(++session));

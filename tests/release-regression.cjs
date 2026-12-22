@@ -14,9 +14,10 @@ const assert = require('node:assert/strict'),
   uuidv4 = require('crypto').randomUUID;
 let detailAttempts = 0,
   drop = true,
-  success = false;
-const rp = read(services + 'RazorpayService.js').replace(/^import .*$/m, '').replaceAll('export ', '');
-const pay = new Function('API', 'getUserFacingErrorMessage', 'require', rp + ';return payWithRazorpay')({
+  success = false,
+  nativeFailure = false;
+const rp = read(services + 'RazorpayService.js').replace(/^import .*$/gm, '').replaceAll('export ', '');
+const pay = new Function('API', 'getUserFacingErrorMessage', 'require', 'checkoutErrorMessage', rp + ';return payWithRazorpay')({
   POST: async endpoint => endpoint === 'Payment/create-order' ? {
     keyId: 'qa',
     amount: 12000,
@@ -26,10 +27,11 @@ const pay = new Function('API', 'getUserFacingErrorMessage', 'require', rp + ';r
     message: 'Verification response'
   }
 }, e => e.message, () => ({
-  open: async () => ({
-    razorpay_payment_id: 'fixture'
-  })
-}));
+  open: async () => {
+    if (nativeFailure) throw { description: '{"error":{"code":"BAD_REQUEST_ERROR"}}' };
+    return { razorpay_payment_id: 'fixture' };
+  }
+}), require('../App_Utils/Utils/paymentErrorMessage').checkoutErrorMessage);
 const API = {
   POST: async (route, data) => {
     if (route === 'ProductOrder') {
@@ -130,6 +132,17 @@ const run = new Function(...Object.keys(env), cartSrc.slice(cartSrc.indexOf('con
   assert.equal(lines.size, 2);
   assert.equal(events.at(-1), 'clear');
   assert.equal(storage.size, 0);
+  nativeFailure = true;
+  let cancelledOrder;
+  API.PUT = async (route, body) => {
+    assert.equal(route, 'ProductOrder/cancel');
+    cancelledOrder = body.productorderid;
+  };
+  await run();
+  assert.ok(cancelledOrder);
+  assert.deepEqual(events.at(-1), ['Checkout closed', 'Payment could not be completed. Check My Orders before trying again.']);
+  assert.equal(storage.size, 0);
+  console.log('native exit + unpaid cleanup + readable checkout dialog PASS');
   console.log('retry + double tap + payment rejection and success PASS');
   const src = read(services + 'APIService.js').replace(/^import .*$/gm, '').replaceAll('export ', '');
   let page = 'Main';
@@ -161,7 +174,7 @@ const run = new Function(...Object.keys(env), cartSrc.slice(cartSrc.indexOf('con
     replace: k => page = k
   });
   storage.set('USER', {});
-  storage.set('ROLE', 'CUSTOMER');
+  storage.set('ROLE', 'USER');
   await startup();
   assert.equal(page, 'Login');
   storage.set('ACCESS_TOKEN', 'new');

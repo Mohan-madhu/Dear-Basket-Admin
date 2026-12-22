@@ -1,4 +1,5 @@
 import { API, getUserFacingErrorMessage } from "./APIService";
+import { checkoutErrorMessage } from "../Utils/paymentErrorMessage";
 
 const unwrap = (response) => response?.Response ?? response;
 
@@ -94,11 +95,7 @@ export async function payWithRazorpay({ orderType, orderId, userData, descriptio
       retry: { enabled: true, max_count: 3 },
     });
   } catch (error) {
-    const message =
-      error?.description ||
-      error?.message ||
-      "Payment was cancelled. Your order has not been charged.";
-    throw new PaymentError(message, "checkout", error);
+    throw new PaymentError(checkoutErrorMessage(error), "checkout", error);
   }
 
   try {
@@ -171,7 +168,7 @@ export async function payDailyMilkDeposit({ registration, userData }) {
     });
   } catch (error) {
     throw new PaymentError(
-      error?.description || error?.message || "Payment was cancelled. No registration was created.",
+      checkoutErrorMessage(error),
       "checkout",
       error
     );

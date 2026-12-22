@@ -26,6 +26,8 @@ import ConfettiCannon from "react-native-confetti-cannon";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import NowInIST from "../../App_Utils/Services/DateService";
 
+import { hasValidBookingDates, findActiveMilkBookings, getMilkExpiryReminder } from "../../App_Utils/Utils/milkExpiryReminder";
+
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 /* ─── slide+fade hook ─── */
@@ -54,111 +56,9 @@ const useSlideFade = (delay = 0, from = 40) => {
   return { slide, fade };
 };
 
-function normalizeDate(input) {
-  if (!input) return null;
-  const d =
-    typeof input === "string" || typeof input === "number"
-      ? new Date(input)
-      : input;
-  if (!(d instanceof Date) || Number.isNaN(d.getTime())) return null;
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
-
-function hasValidBookingDates(booking) {
-  if (!booking?.bookingstartdate || !booking?.bookingenddate) return false;
-  return Boolean(normalizeDate(booking.bookingstartdate) && normalizeDate(booking.bookingenddate));
-}
-
-function findActiveBooking(bookingsData) {
-  const now = new Date();
-  const currentDateNormalized = normalizeDate(now);
-  if (!currentDateNormalized) return null;
-
-  const activeBookings = [];
-
-  function normalizeToDateOnly(date) {
-    const d = new Date(date);
-    if (Number.isNaN(d.getTime())) return null;
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }
-
-  for (const booking of Array.isArray(bookingsData) ? bookingsData : []) {
-    if (!hasValidBookingDates(booking)) continue;
-    const startDate = normalizeToDateOnly(booking.bookingstartdate);
-    const endDate = normalizeToDateOnly(booking.bookingenddate);
-    if (!startDate || !endDate) continue;
-    const currentDateOnly = normalizeToDateOnly(currentDateNormalized);
-    if (!currentDateOnly) continue;
-
-    const isActive =
-      currentDateOnly.getTime() >= startDate.getTime() &&
-      currentDateOnly.getTime() <= endDate.getTime();
-
-    if (isActive) {
-      activeBookings.push(booking);
-    }
-  }
-
-  return activeBookings.length > 0 ? activeBookings : null;
-}
-
-// Function to check if booking is expiring soon (within 7 days)
-function isBookingExpiringSoon(bookingData) {
-  if (!bookingData || !bookingData.length) return false;
-
-  const now = new Date();
-  const today = normalizeDate(now);
-  if (!today) return false;
-
-  // Get the earliest end date from all active bookings
-  let earliestEndDate = null;
-
-  for (const booking of Array.isArray(bookingData) ? bookingData : []) {
-    if (!hasValidBookingDates(booking)) continue;
-    const endDate = normalizeDate(booking.bookingenddate);
-    if (!endDate) continue;
-    if (!earliestEndDate || endDate < earliestEndDate) {
-      earliestEndDate = endDate;
-    }
-  }
-
-  if (!earliestEndDate) return false;
-
-  // Calculate days difference
-  const timeDiff = earliestEndDate.getTime() - today.getTime();
-  const daysDiff = Math.ceil(timeDiff / (1000 * 3600 * 24));
-
-  // Show notification if booking expires in 7 days or less
-  return daysDiff <= 7 && daysDiff >= 0;
-}
-
-// Function to get days remaining
-function getDaysRemaining(bookingData) {
-  if (!bookingData || !bookingData.length) return 0;
-
-  const now = new Date();
-  const today = normalizeDate(now);
-  if (!today) return 0;
-
-  let earliestEndDate = null;
-
-  for (const booking of Array.isArray(bookingData) ? bookingData : []) {
-    if (!hasValidBookingDates(booking)) continue;
-    const endDate = normalizeDate(booking.bookingenddate);
-    if (!endDate) continue;
-    if (!earliestEndDate || endDate < earliestEndDate) {
-      earliestEndDate = endDate;
-    }
-  }
-
-  if (!earliestEndDate) return 0;
-
-  const timeDiff = earliestEndDate.getTime() - today.getTime();
-  const daysDiff = Math.ceil(timeDiff / (1000 * 3600 * 24));
-
-  return daysDiff;
+function findActiveBooking(bookings) {
+  const active = findActiveMilkBookings(bookings);
+  return active.length ? active : null;
 }
 
 // Booking Expiry Notification Component
@@ -191,7 +91,8 @@ const BookingExpiryNotification = ({
 
   if (!visible) return null;
 
-  const isExpired = daysRemaining <= 0;
+  const isExpired = daysRemaining < 0;
+  const endsToday = daysRemaining === 0;
   const isUrgent = daysRemaining <= 3;
 
   return (
@@ -227,7 +128,7 @@ const BookingExpiryNotification = ({
               </View>
               <Text className={`flex-1 text-xl font-bold ${isExpired ? 'text-red-600' : isUrgent ? 'text-yellow-600' : 'text-blue-600'
                 }`}>
-                {isExpired ? 'Booking Expired!' : 'Booking Expiring Soon'}
+                {isExpired ? 'Booking Expired!' : endsToday ? 'Booking Ends Today' : 'Booking Expiring Soon'}
               </Text>
               <TouchableOpacity onPress={onClose} className="p-1">
                 <MaterialIcons name="close" size={24} color="#6b7280" />
@@ -237,7 +138,8 @@ const BookingExpiryNotification = ({
             <Text className="text-base text-gray-700 mb-4 leading-6">
               {isExpired
                 ? 'Your Karava paal booking has expired. Please renew to continue receiving milk deliveries.'
-                : `Your daily milk booking will expire in ${daysRemaining} day${daysRemaining === 1 ? '' : 's'}.`}
+                : endsToday ? "Your booking remains active today. Renew to continue deliveries after today."
+                : `Your Karava paal booking will expire in ${daysRemaining} day${daysRemaining === 1 ? '' : 's'}.`}
             </Text>
 
             {bookingData && bookingData.length > 0 && (
@@ -541,6 +443,8 @@ const DailyMilkRegistrationScreen = ({ refreshKey }) => {
   // State for expiry notification
   const [daysRemaining, setDaysRemaining] = useState(0);
   const [expiringBookings, setExpiringBookings] = useState([]);
+  const expiryTimerRef = useRef(null);
+  useEffect(() => () => clearTimeout(expiryTimerRef.current), []);
 
   const [name, setName] = useState("");
   const [dob, setDob] = useState(new Date());
@@ -649,29 +553,13 @@ const DailyMilkRegistrationScreen = ({ refreshKey }) => {
 
   // Check if booking is expiring soon
   const checkBookingExpiry = (bookings, allbookings) => {
-    const isValid = hasValidBookings(allbookings);
-
-    console.log("Valid?", isValid);
-    if (!bookings || bookings.length === 0) return;
-
-    const expiringSoon = isBookingExpiringSoon(bookings);
-    const days = getDaysRemaining(bookings);
-
-    console.log("📅 Booking expiry check:", {
-      expiringSoon,
-      daysRemaining: days,
-      bookings
-    });
-
-    if (expiringSoon && isValid) {
-      setDaysRemaining(days);
-      setExpiringBookings(bookings);
-
-      // Show notification after a short delay (to not interfere with other UI)
-      setTimeout(() => {
-        setShowExpiryNotification(true);
-      }, 1500);
-    }
+    clearTimeout(expiryTimerRef.current);
+    setShowExpiryNotification(false);
+    const reminder = getMilkExpiryReminder(allbookings || bookings);
+    if (!reminder) return;
+    setDaysRemaining(reminder.daysRemaining);
+    setExpiringBookings(reminder.bookings);
+    expiryTimerRef.current = setTimeout(() => setShowExpiryNotification(true), 1500);
   };
 
   const handleBirthdayAnimationComplete = () => {
@@ -682,6 +570,7 @@ const DailyMilkRegistrationScreen = ({ refreshKey }) => {
 
   // Handle renew button press
   const handleRenewPress = () => {
+    clearTimeout(expiryTimerRef.current);
     setShowExpiryNotification(false);
 
 
@@ -691,6 +580,7 @@ const DailyMilkRegistrationScreen = ({ refreshKey }) => {
 
   // Handle notification close
   const handleNotificationClose = () => {
+    clearTimeout(expiryTimerRef.current);
     setShowExpiryNotification(false);
   };
 
@@ -733,26 +623,6 @@ const DailyMilkRegistrationScreen = ({ refreshKey }) => {
   }, [USER, upd, refreshKey]);
 
 
-  function hasValidBookings(bookings) {
-    if (!Array.isArray(bookings) || bookings.length === 0) return false;
-    const today = new Date();
-    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
-
-    for (const b of bookings) {
-      if (!hasValidBookingDates(b)) continue;
-      const endDate = normalizeDate(b.bookingenddate);
-      if (!endDate) continue;
-
-      if (endDate - today > sevenDaysMs) {
-        return false; // ❌ Found a booking ending more than 7 days ahead
-      }
-    }
-
-    return true; // ✅ All bookings end within 7 days
-  }
-
-
-
   const CheckAlreadyRegistered = async () => {
     if (!USER) return;
     if (registrationCheckInFlightRef.current) return;
@@ -789,9 +659,7 @@ const DailyMilkRegistrationScreen = ({ refreshKey }) => {
         setUserStatus(2);
 
         // Check booking expiry
-        if (active) {
-          checkBookingExpiry(active, bookings);
-        }
+        checkBookingExpiry(active || [], bookings);
 
         // Check birthday after registration data
         checkAndShowBirthday(registration);

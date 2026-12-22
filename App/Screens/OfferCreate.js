@@ -21,6 +21,7 @@ import { Picker } from '@react-native-picker/picker';
 import { Switch } from 'react-native-switch';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
+import OfferScreenHeader from '../../App_Utils/UI/OfferScreenHeader';
 
 const { width } = Dimensions.get('window');
 const MAX_DECIMAL_VALUE = 99999999.99; // SQL decimal(10, 2)
@@ -273,67 +274,38 @@ const OfferCreationPage = () => {
 
     return (
         <>
-            <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
+            <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
             <KeyboardAvoidingView
                 behavior={Platform.OS === "ios" ? "padding" : "height"}
                 style={{ flex: 1 }}
             >
                 <LinearGradient
-                    colors={[colors.primary, colors.secondary, colors.accent]}
+                    colors={[colors.background, colors.background]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={{ flex: 1 }}
                 >
-                    {/* Header */}
-                    <View className="pt-12 pb-5 ">
-                        <View className="flex flex-row items-center justify-evenly">
-                            {/* <TouchableOpacity
-                                onPress={() => navigation.goBack()}
-                                className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center"
-                            >
-                                <MaterialIcons name="arrow-back" size={24} color="#FFFFFF" />
-                            </TouchableOpacity> */}
-
-                            <View className="flex-1 items-center">
-                                <Text className="text-2xl font-bold text-white text-center">
-                                    Create New Offer
-                                </Text>
-                                <Text className="text-sm text-white text-center mt-1 opacity-80">
-                                    Design attractive offers for your customers
-                                </Text>
-                            </View>
-
-
-                        </View>
-                    </View>
-
+                    <OfferScreenHeader title="Create Offer" subtitle="Set the offer value, dates and usage limits." />
 
                     <ScrollView
                         contentContainerStyle={{
-                            padding: 20,
-                            paddingTop: 10,
+                            padding: 16,
+                            paddingBottom: 32,
+                            width: "100%",
+                            maxWidth: 880,
+                            alignSelf: "center",
                         }}
-                        className="m-5"
+
                         showsVerticalScrollIndicator={false}
                         keyboardShouldPersistTaps="handled"
-                        style={{
-                            backgroundColor: colors.card,
-                            borderRadius: 24,
-                            padding: 10,
-                            shadowColor: colors.shadow,
-                            shadowOffset: { width: 0, height: 8 },
-                            shadowOpacity: 0.15,
-                            shadowRadius: 24,
-                            elevation: 8,
-                            marginBottom: 20,
-                        }}
+                        style={{ flex: 1, backgroundColor: colors.background }}
                     >
                         <View >
                             {renderInputField({
                                 label: "Offer Title",
                                 value: offerTitle,
                                 onChangeText: setOfferTitle,
-                                placeholder: "Summer Sale 2024",
+                                placeholder: "e.g. Weekend milk offer",
                                 required: true,
                             })}
 
@@ -341,7 +313,7 @@ const OfferCreationPage = () => {
                                 label: "Description",
                                 value: offerDescription,
                                 onChangeText: setOfferDescription,
-                                placeholder: "Special discount for summer season",
+                                placeholder: "Describe the offer and any conditions",
                                 multiline: true,
                                 numberOfLines: 3,
                             })}

@@ -754,7 +754,7 @@ const ViewCartScreen = () => {
                         return;
                     }
 
-                    if (paymentError.stage !== "verify") {
+                    if (paymentError.stage === "checkout" && Number(paymentError.cause?.code) === 2) {
                         try {
                             await API.PUT("ProductOrder/cancel", {
                                 productorderid: ProductOrderid,
@@ -763,20 +763,18 @@ const ViewCartScreen = () => {
                                 luu: userData.name,
                             });
                         } catch (cancelError) {
-                            log(`Failed to cancel unpaid order: ${cancelError.message}`, "ERROR");
+                            Alert.alert("Order status unconfirmed", "Check My Orders before paying again.");
+                            return;
                         }
 
                         await Storage.removeData(pendingOrderKey);
 
-                        if (paymentError.stage === "checkout") {
-                            Alert.alert("Checkout closed", paymentError.message || "Check My Orders before paying again.");
-                        } else {
-                            Toaster.errortop(paymentError.message || "Payment cancelled. Please try again.");
-                        }
+                        Alert.alert("Checkout closed", paymentError.message || "Check My Orders before paying again.");
                         return;
                     }
 
-                    Alert.alert("Payment unconfirmed", paymentError.message, [
+                    Alert.alert(paymentError.stage === "create" ? "Payment unavailable" : "Payment unconfirmed",
+                        paymentError.stage === "create" ? paymentError.message : "Check My Orders before paying again.", [
                         { text: "Check My Orders", onPress: () => navigation.navigate("MyOrdersScreen") },
                     ]);
                     return;

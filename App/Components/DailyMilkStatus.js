@@ -1,3 +1,4 @@
+import { milkEditDates, applyMilkQuantity } from '../../App_Utils/Utils/milkEditDates';
 import React, { useState, useMemo, useEffect } from "react";
 import {
   View,
@@ -25,19 +26,6 @@ function formatDateYYYYMMDD(date) {
   const m = `${date.getMonth() + 1}`.padStart(2, "0");
   const d = `${date.getDate()}`.padStart(2, "0");
   return `${y}-${m}-${d}`;
-}
-
-function getEarliestEditableDate(deliverytype) {
-  const now = new Date();
-  const date = new Date(now);
-  date.setDate(date.getDate() + 1);
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false,
-  }).formatToParts(now);
-  const minutes = Number(parts.find((p) => p.type === "hour")?.value || 0) * 60 + Number(parts.find((p) => p.type === "minute")?.value || 0);
-  const cutoff = String(deliverytype || "").toLowerCase().includes("morning") ? 1170 : 990;
-  if (minutes >= cutoff) date.setDate(date.getDate() + 1);
-  return date;
 }
 
 // Format an ISO string as "Jun 07, 2025"
@@ -87,7 +75,21 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
   const { setLoading } = useLoading();
 
   const [bookingStatus, setBookingStatus] = useState({});
-  const [bookingDate, setbookingDate] = useState(null);
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setClock(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+  const editWindow = useMemo(() => milkEditDates(activeBooking, clock), [activeBooking, clock]);
+  const editableDates = editWindow.dates;
+  const openCalendar = show => {
+    setClock(Date.now());
+    if (!milkEditDates(activeBooking).dates.size) {
+      Alert.alert("No editable dates", "The cutoff has passed for the remaining deliveries.");
+      return;
+    }
+    show(true);
+  };
   const navigation = useNavigation();
   const isMountedRef = React.useRef(false);
   const [isCancelModalVisible, setCancelModalVisible] = useState(false);
@@ -141,7 +143,9 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
       );
 
       if (!isMountedRef.current) return;
-      const safeResponse = Array.isArray(Response) ? Response : [];
+      const safeResponse = (Array.isArray(Response) ? Response : []).map(row => ({
+        ...row, date: String(row.date || '').split('T')[0],
+      }));
       setBookingStatusTable(safeResponse);
 
     
@@ -212,16 +216,28 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
       // also holds days skipped earlier that have now passed; the server rejects
       // the whole save (409) if any sent date is today or earlier, so after the
       // first skipped day passed the customer could never save again.
-       const earliestKey = formatDateYYYYMMDD(getEarliestEditableDate(activeBooking?.deliverytype));
-       const myArray = [...selectedCancelDates].filter((date) => String(date) >= earliestKey);
+       const allowed = milkEditDates(activeBooking).dates;
+       if (!allowed.size || !allowed.has(editWindow.min)) {
+         setClock(Date.now());
+         Alert.alert("Delivery cutoff passed", "Review the available dates before saving.");
+         return;
+       }
+       const myArray = [...selectedCancelDates].filter((date) => allowed.has(date));
 
 
       // Prepare the extramilk data in the required format
-       const extramilkData = finalExtraEntries.filter((item) => String(item.date) >= earliestKey).map((item) => ({
+       const extramilkData = finalExtraEntries.filter((item) => allowed.has(item.date) && !selectedCancelDates.has(item.date)).map((item) => ({
         date: item.date,
         qty: item.qty, // Make sure this matches your data structure
       }));
-       const reducedMilkData = finalReducedEntries.filter((item) => String(item.date) >= earliestKey).map((item) => ({
+       // Only remove an extra explicitly cleared from the editable schedule.
+       for (const [date, row] of Object.entries(bookingStatus)) {
+         if (allowed.has(date) && row.status === 0 && Number(row.extra) > 0 &&
+             !selectedCancelDates.has(date) && !extramilkData.some(item => item.date === date)) {
+           extramilkData.push({date, qty: 0});
+         }
+       }
+       const reducedMilkData = finalReducedEntries.filter((item) => allowed.has(item.date) && !selectedCancelDates.has(item.date)).map((item) => ({
         date: item.date,
         qty: item.qty,
       }));
@@ -254,21 +270,6 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
     if (isMountedRef.current) setupd((prev) => prev + 1);
   };
 
-  const nextMonthDate = useMemo(() => {
-    // QA CHG-017: use the booking's real end date. The old fixed "start + 29 days"
-    // offered dates past the end of shorter bookings (saving them failed).
-    const endKey = String(activeBooking?.bookingenddate || "").split("T")[0];
-    if (/^\d{4}-\d{2}-\d{2}$/.test(endKey)) return endKey;
-    if (bookingDate) {
-      const [y, m, d] = bookingDate.split("-").map((x) => parseInt(x, 10));
-      const initialDate = new Date(y, m - 1, d);
-      initialDate.setDate(initialDate.getDate() + 29);
-      return formatDateYYYYMMDD(initialDate);
-    }
-    return null;
-  }, [bookingDate, activeBooking?.bookingenddate]);
-
-  // --- 2) Build the current week (Mon–Sun) around today ---
   const [weekArray, setWeekArray] = useState([]);
   useEffect(() => {
     const today = new Date();
@@ -284,32 +285,12 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
     }
     setWeekArray(tmp);
 
-    if (activeBooking?.bookingstartdate) {
-      setbookingDate(String(activeBooking.bookingstartdate).split("T")[0]);
-    }
   }, [activeBooking?.bookingstartdate]);
-
-  // --- 3) Which dates you're allowed to cancel? (only booked days) ---
-  const cancelEnabledDates = useMemo(() => {
-    if (bookingDate && nextMonthDate) {
-      const set = new Set();
-      const [y, m, d] = bookingDate.split("-").map((x) => parseInt(x, 10));
-      const cursor = new Date(y, m - 1, d);
-       const today = getEarliestEditableDate(activeBooking?.deliverytype);
-      while (true) {
-        const s = formatDateYYYYMMDD(cursor);
-        if (today < cursor) set.add(s);
-        if (s === nextMonthDate) break;
-        cursor.setDate(cursor.getDate() + 1);
-      }
-      return set;
-    }
-   }, [bookingDate, nextMonthDate, activeBooking?.deliverytype]);
 
   // --- Handlers for Cancel-modal ---
   function toggleCancelDate(day) {
     const date = day.dateString;
-    if (!cancelEnabledDates.has(date)) return;
+    if (!editableDates.has(date)) return;
 
     setSelectedCancelDates((prev) => {
       const c = new Set(prev);
@@ -330,27 +311,6 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
   }
 
   // --- Handlers for Extra-modal ---
-  const extraMilkEnabledDates = useMemo(() => {
-    if (bookingDate && nextMonthDate) {
-      const set = new Set();
-      const tomorrow = getEarliestEditableDate(activeBooking?.deliverytype);
-
-      const [y, m, d] = nextMonthDate.split("-").map((x) => parseInt(x, 10));
-      const endDate = new Date(y, m - 1, d);
-
-      const cursor = new Date(tomorrow);
-      while (cursor <= endDate) {
-        const s = formatDateYYYYMMDD(cursor);
-        set.add(s);
-        cursor.setDate(cursor.getDate() + 1);
-      }
-      return set;
-    }
-    return new Set();
-  }, [bookingDate, nextMonthDate]);
-
-
-
   const getExistingRegularQtyForDate = (date) => {
     const row = bookingStatus?.[date];
     if (row) return getRegularQuantity(row);
@@ -362,7 +322,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
     const date = day.dateString;
 
     // Check if date is enabled for extra milk
-    if (!extraMilkEnabledDates.has(date)) {
+    if (!editableDates.has(date)) {
       return;
     }
 
@@ -384,7 +344,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
   function onDayPressReduce(day) {
     const date = day.dateString;
 
-    if (!extraMilkEnabledDates.has(date)) return;
+    if (!editableDates.has(date)) return;
 
     if (selectedCancelDates.has(date)) {
       Alert.alert(
@@ -403,7 +363,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
   const handleAddExtraEntry = () => {
     const qty = parseFloat(extraQtyInput);
 
-    if (!currentExtraDate || isNaN(qty) || qty < 0) {
+    if (!editableDates.has(currentExtraDate) || !Number.isFinite(qty) || qty < 0) {
       Alert.alert(
         "Invalid Input",
         "Please enter a valid positive quantity (0 to remove entry)."
@@ -427,7 +387,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
     const qty = parseFloat(reduceQtyInput);
     const baseQty = bookingQuantity;
 
-    if (!currentReduceDate || isNaN(qty) || qty < 0) {
+    if (!editableDates.has(currentReduceDate) || !Number.isFinite(qty) || qty < 0) {
       Alert.alert("Invalid Input", "Please enter a valid reduced quantity.");
       return;
     }
@@ -453,12 +413,12 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
   };
 
   const cancelMarkedDates = useMemo(() => {
-    if (cancelEnabledDates) {
+    if (editableDates) {
       const m = {};
-      cancelEnabledDates.forEach((dateStr) => {
+      editableDates.forEach((dateStr) => {
         m[dateStr] = { disabled: false, disableTouchEvent: false };
       });
-      const [oneDate] = cancelEnabledDates;
+      const [oneDate] = editableDates;
       if (oneDate) {
         const [yStr, mStr] = oneDate
           .split("-")
@@ -468,7 +428,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
           const candidate = `${yStr}-${String(mStr).padStart(2, "0")}-${String(
             dd
           ).padStart(2, "0")}`;
-          if (!cancelEnabledDates.has(candidate)) {
+          if (!editableDates.has(candidate)) {
             m[candidate] = { disabled: true, disableTouchEvent: true };
           }
         }
@@ -482,15 +442,15 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
       });
       return m;
     }
-  }, [cancelEnabledDates, selectedCancelDates]);
+  }, [editableDates, selectedCancelDates]);
 
 
   const extraMarkedDates = useMemo(() => {
     const marked = {};
 
-    // Mark disabled dates (dates not in extraMilkEnabledDates)
-    if (extraMilkEnabledDates.size > 0) {
-      const [oneDate] = extraMilkEnabledDates;
+    // Mark disabled dates (dates not in editableDates)
+    if (editableDates.size > 0) {
+      const [oneDate] = editableDates;
       const [yStr, mStr] = oneDate
         .split("-")
         .map((x, i) => (i < 2 ? parseInt(x, 10) : null));
@@ -500,7 +460,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
         const candidate = `${yStr}-${String(mStr).padStart(2, "0")}-${String(
           dd
         ).padStart(2, "0")}`;
-        if (!extraMilkEnabledDates.has(candidate)) {
+        if (!editableDates.has(candidate)) {
           marked[candidate] = { disabled: true, disableTouchEvent: true };
         }
       }
@@ -543,7 +503,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
     // Current selected date (only if not cancelled)
     if (
       currentExtraDate &&
-      extraMilkEnabledDates.has(currentExtraDate) &&
+      editableDates.has(currentExtraDate) &&
       !selectedCancelDates.has(currentExtraDate)
     ) {
       marked[currentExtraDate] = {
@@ -557,15 +517,15 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
   }, [
     finalExtraEntries,
     currentExtraDate,
-    extraMilkEnabledDates,
+    editableDates,
     selectedCancelDates,
   ]);
 
   const reduceMarkedDates = useMemo(() => {
     const marked = {};
 
-    if (extraMilkEnabledDates.size > 0) {
-      const [oneDate] = extraMilkEnabledDates;
+    if (editableDates.size > 0) {
+      const [oneDate] = editableDates;
       const [yStr, mStr] = oneDate
         .split("-")
         .map((x, i) => (i < 2 ? parseInt(x, 10) : null));
@@ -573,7 +533,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
 
       for (let dd = 1; dd <= daysInThisMonth; dd++) {
         const candidate = `${yStr}-${String(mStr).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
-        if (!extraMilkEnabledDates.has(candidate)) {
+        if (!editableDates.has(candidate)) {
           marked[candidate] = { disabled: true, disableTouchEvent: true };
         }
       }
@@ -603,7 +563,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
 
     if (
       currentReduceDate &&
-      extraMilkEnabledDates.has(currentReduceDate) &&
+      editableDates.has(currentReduceDate) &&
       !selectedCancelDates.has(currentReduceDate)
     ) {
       marked[currentReduceDate] = {
@@ -614,7 +574,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
     }
 
     return marked;
-  }, [finalReducedEntries, currentReduceDate, extraMilkEnabledDates, selectedCancelDates]);
+  }, [finalReducedEntries, currentReduceDate, editableDates, selectedCancelDates]);
 
   const [applyToAllUpcoming, setApplyToAllUpcoming] = useState(false);
   const [allUpcomingQty, setAllUpcomingQty] = useState("");
@@ -627,36 +587,10 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
   // Add this function to handle applying to all upcoming days
   const handleApplyToAllUpcoming = () => {
     const qty = parseFloat(allUpcomingQty);
-    if (isNaN(qty)) return;
+    if (!Number.isFinite(qty) || qty < 0) return;
 
-    const today = getEarliestEditableDate(activeBooking?.deliverytype);
-
-    const [y, m, d] = nextMonthDate.split("-").map((x) => parseInt(x, 10));
-    const endDate = new Date(y, m - 1, d);
-
-    const newEntries = [];
-    const cursor = new Date(today);
-    while (cursor <= endDate) {
-      const dateStr = formatDateYYYYMMDD(cursor);
-      // QA CHG-017: skip cancelled days (the server rejects extra on them with 400,
-      // which rolled back the whole save). The reduce version already did this.
-      if (!selectedCancelDates.has(dateStr)) {
-        newEntries.push({ date: dateStr, qty });
-      }
-      cursor.setDate(cursor.getDate() + 1);
-    }
-
-    if (qty === 0) {
-      setFinalExtraEntries([]);
-    } else {
-      setFinalExtraEntries((prev) => [
-        ...prev.filter((e) => {
-          const entryDate = new Date(e.date);
-          return entryDate < today || entryDate > endDate;
-        }),
-        ...newEntries,
-      ]);
-    }
+    const dates = milkEditDates(activeBooking).dates;
+    setFinalExtraEntries(prev => applyMilkQuantity(prev, dates, selectedCancelDates, qty));
     setApplyToAllUpcoming(false);
     setAllUpcomingQty("");
   };
@@ -664,7 +598,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
   const handleApplyReductionToAllUpcoming = () => {
     const qty = parseFloat(allUpcomingReducedQty);
     const baseQty = bookingQuantity;
-    if (isNaN(qty) || qty < 0) {
+    if (!Number.isFinite(qty) || qty < 0) {
       Alert.alert("Invalid Input", "Please enter a valid reduced quantity.");
       return;
     }
@@ -679,28 +613,8 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
       return;
     }
 
-    const today = getEarliestEditableDate(activeBooking?.deliverytype);
-
-    const [y, m, d] = nextMonthDate.split("-").map((x) => parseInt(x, 10));
-    const endDate = new Date(y, m - 1, d);
-
-    const newEntries = [];
-    const cursor = new Date(today);
-    while (cursor <= endDate) {
-      const dateStr = formatDateYYYYMMDD(cursor);
-      if (!selectedCancelDates.has(dateStr) && qty < baseQty) {
-        newEntries.push({ date: dateStr, qty });
-      }
-      cursor.setDate(cursor.getDate() + 1);
-    }
-
-    setFinalReducedEntries((prev) => [
-      ...prev.filter((entry) => {
-        const entryDate = new Date(entry.date);
-        return entryDate < today || entryDate > endDate;
-      }),
-      ...newEntries,
-    ]);
+    const dates = milkEditDates(activeBooking).dates;
+    setFinalReducedEntries(prev => applyMilkQuantity(prev, dates, selectedCancelDates, qty < baseQty ? qty : 0));
     setApplyReduceToAllUpcoming(false);
     setAllUpcomingReducedQty("");
   };
@@ -792,11 +706,11 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
     </TouchableOpacity>
   );
 
-  if (!activeBooking) {
+  if (!activeBooking || !editWindow.valid) {
     return (
       <View className="flex-1 items-center justify-center px-4" style={{ backgroundColor: previewTheme.page }}>
         <Text className="text-base font-semibold text-center" style={themedTextStyle}>
-          Loading Karava paal booking details...
+          {activeBooking ? "Invalid booking dates. Please contact support." : "Loading Karava paal booking details..."}
         </Text>
       </View>
     );
@@ -1098,21 +1012,21 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
               <View className="flex-row mb-2">
             <TouchableOpacity
               className="flex-1 bg-red-950 border border-red-800 mr-1 py-2.5 rounded-lg items-center flex-row justify-center"
-              onPress={() => setCancelModalVisible(true)}
+              onPress={() => openCalendar(setCancelModalVisible)}
             >
               <Icon name="calendar-times-o" size={14} color="#dc2626" />
               <Text className="text-red-300 text-[11px] font-bold ml-1">Cancel</Text>
             </TouchableOpacity>
             <TouchableOpacity
               className="flex-1 bg-amber-950 border border-amber-800 mx-1 py-2.5 rounded-lg items-center flex-row justify-center"
-              onPress={() => setReduceModalVisible(true)}
+              onPress={() => openCalendar(setReduceModalVisible)}
             >
               <Icon name="minus-circle" size={14} color="#f59e0b" />
               <Text className="text-amber-300 text-[11px] font-bold ml-1">Reduce</Text>
             </TouchableOpacity>
             <TouchableOpacity
               className="flex-1 bg-green-950 border border-green-800 ml-1 py-2.5 rounded-lg items-center flex-row justify-center"
-              onPress={() => setExtraModalVisible(true)}
+              onPress={() => openCalendar(setExtraModalVisible)}
             >
               <Icon name="plus-circle" size={14} color="#15803d" />
               <Text className="text-green-300 text-[11px] font-bold ml-1">Extra</Text>
@@ -1193,8 +1107,9 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
               Select Dates to Cancel
             </Text>
             <Calendar
-              minDate={bookingDate}
-              maxDate={nextMonthDate}
+              current={editWindow.min}
+              minDate={editWindow.min}
+              maxDate={editWindow.max}
               onDayPress={toggleCancelDate}
               markingType="multi-dot"
               markedDates={cancelMarkedDates}
@@ -1251,10 +1166,9 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
             </Text>
 
             <Calendar
-              minDate={formatDateYYYYMMDD(
-                new Date(new Date().setDate(new Date().getDate() + 1))
-              )}
-              maxDate={nextMonthDate}
+              current={editWindow.min}
+              minDate={editWindow.min}
+              maxDate={editWindow.max}
               onDayPress={onDayPressReduce}
               markingType="multi-dot"
               markedDates={reduceMarkedDates}
@@ -1385,10 +1299,9 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
             <Text className="text-lg text-white font-semibold mb-2">Add Extra Milk</Text>
 
             <Calendar
-              minDate={formatDateYYYYMMDD(
-                new Date(new Date().setDate(new Date().getDate() + 1))
-              )}
-              maxDate={nextMonthDate}
+              current={editWindow.min}
+              minDate={editWindow.min}
+              maxDate={editWindow.max}
               onDayPress={onDayPressExtra}
               markingType="multi-dot"
               markedDates={extraMarkedDates}

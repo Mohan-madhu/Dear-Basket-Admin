@@ -1,3 +1,4 @@
+import { submitBooking } from '../../App_Utils/Utils/milkBookingRequest';
 import React, { useState, useEffect, useRef } from "react";
 import { getImageUrl } from "../../config";
 import {
@@ -446,7 +447,7 @@ const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) =>
                 return;
             }
 
-            const BookingID = uuidv4();
+
             const bookingDays = Math.floor((enddate - startdate) / (24 * 60 * 60 * 1000)) + 1;
             const totalAmount = qty * currentProd.price * bookingDays;
             const endDateString = `${enddate.getFullYear()}-${String(enddate.getMonth() + 1).padStart(2, '0')}-${String(enddate.getDate()).padStart(2, '0')}`;
@@ -455,9 +456,7 @@ const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) =>
 
             console.warn("Preparing booking data...", UserBooked);
 
-            const bookingdata = {
-                transid: uuidv4(),
-                bookingid: BookingID,
+            const input = {
                 dailymilkregistrationid: bookingSource.dailymilkregistrationid,
                 userid: USERID,
                 productid: currentProd.transid,
@@ -479,8 +478,7 @@ const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) =>
                 pregnancy_status: 0,
             };
 
-            console.warn("Booking Data:", JSON.stringify(bookingdata, null, 2));
-            await API.POST("DailyMilkBooking", bookingdata);
+            const bookingdata = await submitBooking(Storage, API, uuidv4, input);
 
             safeSetLoading(false);
             isSubmittingRef.current = false;
@@ -502,7 +500,8 @@ const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) =>
             // ]);
         } catch (err) {
             console.error("Submission error:", err);
-            Alert.alert("Failed", "Could not complete booking renewal.");
+            if (err?.mutationUncertain) Alert.alert("Booking unconfirmed", "Check your bookings before retrying. Keep the same dates and quantity to resume.");
+            else Alert.alert("Failed", "Could not complete booking renewal.");
         } finally {
             isSubmittingRef.current = false;
             setLoading(false);

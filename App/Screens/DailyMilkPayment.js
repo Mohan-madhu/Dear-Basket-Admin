@@ -104,6 +104,7 @@ const DailyMilkPayment = () => {
         try {
             const result = await payWithRazorpay({
                 orderType: "DAILYMILK_BALANCE",
+                expectedAmount: balanceAmount,
                 orderId: bookingId,
                 userData,
                 description: `Karava paal delivered balance ${bookingId}`,

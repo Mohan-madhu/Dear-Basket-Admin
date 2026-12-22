@@ -176,7 +176,7 @@ export default function DearKitchenCheckoutScreen() {
   const { setLoading: setGlobalLoading } = useLoading();
   const [loading, setLoading] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
-  const checkoutOrderIdRef = useRef(null);
+
   const checkoutInFlightRef = useRef(false);
   const [userData, setUserData] = useState(null);
   const [kitchenDetail, setKitchenDetail] = useState(null);
@@ -390,11 +390,6 @@ export default function DearKitchenCheckoutScreen() {
 
     checkoutInFlightRef.current = true;
 
-    // Keep the same id while this checkout remains in progress. If the
-    // response is lost and the customer retries, the server can return the
-    // already-committed transaction instead of creating a duplicate order.
-    const orderId = checkoutOrderIdRef.current || buildDearKitchenOrderId();
-    checkoutOrderIdRef.current = orderId;
     const deliveryDate = selectedDeliveryDate || getISTDateString();
     const payload = buildDearKitchenOrderPayload({
       userData,
@@ -418,16 +413,15 @@ export default function DearKitchenCheckoutScreen() {
       paymentMode: paymentMethod,
     });
 
-    console.log("Placing Dear Kitchen order with payload:", payload);
-    const orderDetails = buildDearKitchenOrderItems({
-      orderId,
-      cart,
-      userData,
-    });
-
+    const pendingKey = 'PENDING_KITCHEN_' + payload.userid;
     try {
       setPlacingOrder(true);
       setGlobalLoading(true, "Placing Dear Kitchen order...");
+      const fingerprint = JSON.stringify(payload);
+      const previous = await Storage.getData(pendingKey);
+      const orderId = previous?.fingerprint === fingerprint ? previous.orderId : buildDearKitchenOrderId();
+      await Storage.storeRequired(pendingKey, {fingerprint, orderId});
+      const orderDetails = buildDearKitchenOrderItems({orderId, cart, userData});
 
       const orderRes = await DearKitchenAPI.POST("Orders/checkout", {
         ...payload,
@@ -454,6 +448,7 @@ export default function DearKitchenCheckoutScreen() {
         try {
           await payWithRazorpay({
             orderType: "DK",
+            expectedAmount: payload.totalamount,
             orderId: createdOrderId,
             userData,
             description: `Dear Kitchen order ${createdOrderId}`,
@@ -463,7 +458,7 @@ export default function DearKitchenCheckoutScreen() {
 
           if (paymentError.stage === "already-paid") {
             dispatch(clearCartBySource({ source: "dearkitchen" }));
-            checkoutOrderIdRef.current = null;
+            await Storage.removeData(pendingKey);
             Alert.alert(
               "Success",
               "Payment already completed for this order.",
@@ -477,7 +472,7 @@ export default function DearKitchenCheckoutScreen() {
             return;
           }
 
-          if (paymentError.stage !== "verify") {
+          if (paymentError.stage === "checkout" && Number(paymentError.cause?.code) === 2) {
             try {
               await DearKitchenAPI.PUT("Orders", {
                 orderid: createdOrderId,
@@ -486,10 +481,11 @@ export default function DearKitchenCheckoutScreen() {
                 luu: userData?.name || "Dear Kitchen User",
               });
             } catch (cancelError) {
-              console.error("Failed to cancel unpaid Dear Kitchen order:", cancelError);
+              Alert.alert("Order status unconfirmed", "Check My Orders before paying again.");
+              return;
             }
 
-            checkoutOrderIdRef.current = null;
+            await Storage.removeData(pendingKey);
             Alert.alert(
               "Payment",
               paymentError.message || "Payment was cancelled. Please try again."
@@ -497,11 +493,9 @@ export default function DearKitchenCheckoutScreen() {
             return;
           }
 
-          dispatch(clearCartBySource({ source: "dearkitchen" }));
-          checkoutOrderIdRef.current = null;
           Alert.alert(
-            "Payment pending",
-            "Payment received. We are confirming it - please check My Orders in a moment.",
+            paymentError.stage === "create" ? "Payment unavailable" : "Payment unconfirmed",
+            paymentError.stage === "create" ? paymentError.message : "Check My Orders before paying again.",
             [
               {
                 text: "OK",
@@ -514,7 +508,7 @@ export default function DearKitchenCheckoutScreen() {
       }
 
       dispatch(clearCartBySource({ source: "dearkitchen" }));
-      checkoutOrderIdRef.current = null;
+      await Storage.removeData(pendingKey);
       Alert.alert(
         "Success",
         paymentMethod === "ONLINE"

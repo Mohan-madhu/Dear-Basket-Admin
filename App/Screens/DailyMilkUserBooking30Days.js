@@ -1,3 +1,4 @@
+import { submitBooking } from '../../App_Utils/Utils/milkBookingRequest';
 import React, { useState, useEffect, useRef } from "react";
 import { getImageUrl } from "../../config";
 import {
@@ -356,13 +357,11 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
                 return;
             }
             const endDateString = `${enddate.getFullYear()}-${String(enddate.getMonth() + 1).padStart(2, '0')}-${String(enddate.getDate()).padStart(2, '0')}`;
-            const BookingID = uuidv4();
+
 
             safeSetLoading(true, "Confirming Booking...");
 
-            const bookingdata = {
-                transid: uuidv4(),
-                bookingid: BookingID,
+            const input = {
                 dailymilkregistrationid: DailyMilkRegistrationID,
                 userid: USERID,
                 productid: currentProd.transid,
@@ -375,7 +374,7 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
                 rcu: USER,
                 renewal: isrenewal ? 1 : 0,
             };
-            await API.POST("DailyMilkBooking", bookingdata);
+            const bookingdata = await submitBooking(Storage, API, uuidv4, input);
 
             Alert.alert("Success", isrenewal ? `Booking confirmed for ${dateString}!` : `Booking requested for ${dateString}. Awaiting approval.`);
             setisConfirmButtonVisible(false);
@@ -387,7 +386,8 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
             }
         } catch (err) {
             console.error("Submission error:", err);
-            Alert.alert("Failed", err.message?.startsWith("Earliest Karava paal start date") ? err.message : "Could not complete booking.");
+            if (err?.mutationUncertain) Alert.alert("Booking unconfirmed", "Check your bookings before retrying. Keep the same dates and quantity to resume.");
+            else Alert.alert("Failed", /^Earliest (Daily Milk|Karava paal) start date/i.test(err.message) ? err.message : "Could not complete booking.");
             setisConfirmButtonVisible(true);
         } finally {
             isSubmittingRef.current = false;

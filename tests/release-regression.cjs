@@ -28,7 +28,7 @@ const pay = new Function('API', 'getUserFacingErrorMessage', 'require', 'checkou
   }
 }, e => e.message, () => ({
   open: async () => {
-    if (nativeFailure) throw { description: '{"error":{"code":"BAD_REQUEST_ERROR"}}' };
+    if (nativeFailure) throw { code: nativeFailure === 'dismiss' ? 2 : 0, description: '{"error":{"code":"BAD_REQUEST_ERROR"}}' };
     return { razorpay_payment_id: 'fixture' };
   }
 }), require('../App_Utils/Utils/paymentErrorMessage').checkoutErrorMessage);
@@ -139,8 +139,13 @@ const run = new Function(...Object.keys(env), cartSrc.slice(cartSrc.indexOf('con
     cancelledOrder = body.productorderid;
   };
   await run();
+  assert.equal(cancelledOrder, undefined);
+  assert.equal(storage.size, 1);
+  assert.equal(events.at(-1)[0], 'Payment unconfirmed');
+  nativeFailure = 'dismiss';
+  await run();
   assert.ok(cancelledOrder);
-  assert.deepEqual(events.at(-1), ['Checkout closed', 'Payment could not be completed. Check My Orders before trying again.']);
+  assert.deepEqual(events.at(-1), ['Checkout closed', 'Payment cancelled.']);
   assert.equal(storage.size, 0);
   console.log('native exit + unpaid cleanup + readable checkout dialog PASS');
   console.log('retry + double tap + payment rejection and success PASS');

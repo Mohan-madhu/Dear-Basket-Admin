@@ -108,7 +108,7 @@ export default function DailyMilkComplaintAdminInboxScreen() {
       } catch (error) {
         if (!mountedRef.current || silent) return;
         setErrorMessage(
-          getUserFacingErrorMessage(error, "Unable to load Daily Milk complaints.")
+          getUserFacingErrorMessage(error, "Unable to load Karava paal complaints.")
         );
       } finally {
         loadingRef.current = false;
@@ -163,7 +163,7 @@ export default function DailyMilkComplaintAdminInboxScreen() {
 
   const renderConversation = ({ item }) => {
     const unread = Number(item.unreadcount || 0);
-    const name = item.username || item.name || item.userid || "Daily Milk User";
+    const name = item.username || item.name || item.userid || "Karava paal User";
     return (
       <TouchableOpacity
         style={styles.conversationRow}
@@ -209,7 +209,7 @@ export default function DailyMilkComplaintAdminInboxScreen() {
           <ChevronLeft size={24} color="#f8fafc" />
         </TouchableOpacity>
         <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Daily Milk Complaints</Text>
+          <Text style={styles.headerTitle}>Karava paal Complaints</Text>
           <Text style={styles.headerSubtitle}>
             {conversations.length} conversations  •  {unreadTotal} unread
           </Text>
@@ -301,7 +301,7 @@ export default function DailyMilkComplaintAdminInboxScreen() {
               <Text style={styles.emptyText}>
                 {search
                   ? "No complaint user matches your search."
-                  : "Users will appear here only after they send their first Daily Milk complaint message."}
+                  : "Users will appear here only after they send their first Karava paal complaint message."}
               </Text>
             </View>
           }

@@ -40,7 +40,7 @@ export default function DailyMilkActionHub({
         <View className="flex-row items-start justify-between">
           <View className="flex-1 pr-4">
             <Text className="text-cyan-300 text-xs font-black uppercase tracking-widest">
-              Daily Milk
+              Karava paal
             </Text>
             <Text className="text-white text-2xl font-black mt-2">
               {isExpired ? "Subscription ended" : isFuture ? "Booking scheduled" : "Ready to book"}
@@ -96,15 +96,15 @@ export default function DailyMilkActionHub({
       ) : dailyMilkEnabled ? (
         <ActionTile
           icon={isExpired ? "refresh-circle-outline" : "calendar-outline"}
-          title={isExpired ? "Renew Daily Milk" : "Book Daily Milk"}
-          subtitle={isExpired ? "Create a fresh renewal from the latest completed booking." : "Start a new Daily Milk monthly booking."}
+          title={isExpired ? "Renew Karava paal" : "Book Karava paal"}
+          subtitle={isExpired ? "Create a fresh renewal from the latest completed booking." : "Start a new Karava paal monthly booking."}
           accentColor="#22d3ee"
           onPress={isExpired ? onRenew : onBook}
         />
       ) : (
         <ActionTile
           icon="lock-closed-outline"
-          title="Daily Milk paused"
+          title="Karava paal paused"
           subtitle="Booking and renewal are disabled by admin."
           accentColor="#64748b"
           disabled
@@ -114,7 +114,7 @@ export default function DailyMilkActionHub({
       {demoEnabled && !isExpired && !isFuture ? (
         <ActionTile
           icon="sparkles-outline"
-          title="Ask for Demo Daily Milk"
+          title="Ask for Demo Karava paal"
           subtitle="Request a one-time sample delivery from the available batch."
           accentColor="#f59e0b"
           onPress={onDemo}

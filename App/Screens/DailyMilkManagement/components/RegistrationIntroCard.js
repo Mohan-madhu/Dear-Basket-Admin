@@ -9,7 +9,7 @@ export default function RegistrationIntroCard() {
         <Ionicons name="water-outline" size={28} color="#22d3ee" />
       </View>
       <Text className="text-white text-2xl font-black">
-        Daily Milk Registration
+        Karava paal Registration
       </Text>
       <Text className="text-slate-400 text-sm mt-2 leading-5">
         Register once. After admin approval, booking and renewal will open here.

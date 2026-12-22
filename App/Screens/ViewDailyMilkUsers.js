@@ -294,13 +294,13 @@ const ViewDailyMilkUsers = ({ navigation }) => {
 
   const fetchDashboardData = async () => {
     try {
-      setLoading(true, "Fetching daily milk dashboard...");
+      setLoading(true, "Fetching Karava paal dashboard...");
       const accounts = await loadAdminMilkAccounts(API);
       setDashboardData(accounts);
     } catch (err) {
       setDashboardData([]);
       console.error(err);
-      Alert.alert("Error", "Failed to fetch daily milk dashboard data");
+      Alert.alert("Error", "Failed to fetch Karava paal dashboard data");
     } finally {
       setLoading(false);
     }
@@ -585,7 +585,7 @@ const ViewDailyMilkUsers = ({ navigation }) => {
           <View className="flex-row items-center">
             <Icon name="local-drink" size={26} color="#2563eb" />
             <Text className="text-xl font-bold text-gray-800 ml-2">
-              Daily Milk Users Dashboard
+              Karava paal Users Dashboard
             </Text>
           </View>
           <Text className="text-gray-600 mt-1">
@@ -680,7 +680,7 @@ const ViewDailyMilkUsers = ({ navigation }) => {
         <View className="px-4 pt-5">
           <View className="flex-row items-center justify-between mb-3">
             <Text className="text-gray-800 font-bold text-base">
-              Daily Milk Users
+              Karava paal Users
             </Text>
             <View className="bg-white border border-gray-200 px-3 py-1.5 rounded-full">
               <Text className="text-gray-600 font-semibold text-xs">
@@ -701,7 +701,7 @@ const ViewDailyMilkUsers = ({ navigation }) => {
                 No users found
               </Text>
               <Text className="text-gray-400 text-center mt-1 px-6">
-                No daily milk usage records are available for the selected duration
+                No Karava paal usage records are available for the selected duration
               </Text>
             </Animated.View>
           ) : (

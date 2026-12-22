@@ -12,7 +12,7 @@ export const DAILY_MILK_DELIVERY_SCHEDULE = {
     startMinute: Config.DAILY_MILK_DELIVERY_PROMISE?.Morning?.startMinute ?? 0,
     endHour: Config.DAILY_MILK_DELIVERY_PROMISE?.Morning?.endHour ?? 9,
     endMinute: Config.DAILY_MILK_DELIVERY_PROMISE?.Morning?.endMinute ?? 0,
-    cutoffHour: Config.DAILY_MILK_DELIVERY_PROMISE?.Morning?.cutoffHour ?? 21,
+    cutoffHour: Config.DAILY_MILK_DELIVERY_PROMISE?.Morning?.cutoffHour ?? 19,
     cutoffMinute: Config.DAILY_MILK_DELIVERY_PROMISE?.Morning?.cutoffMinute ?? 30,
     deliveryOffsetBeforeCutoff: Config.DAILY_MILK_DELIVERY_PROMISE?.Morning?.deliveryOffsetBeforeCutoff ?? 1,
     deliveryOffsetAfterCutoff: Config.DAILY_MILK_DELIVERY_PROMISE?.Morning?.deliveryOffsetAfterCutoff ?? 2,

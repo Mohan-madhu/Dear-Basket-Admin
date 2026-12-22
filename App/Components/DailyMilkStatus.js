@@ -35,7 +35,7 @@ function getEarliestEditableDate(deliverytype) {
     timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false,
   }).formatToParts(now);
   const minutes = Number(parts.find((p) => p.type === "hour")?.value || 0) * 60 + Number(parts.find((p) => p.type === "minute")?.value || 0);
-  const cutoff = String(deliverytype || "").toLowerCase().includes("morning") ? 1290 : 990;
+  const cutoff = String(deliverytype || "").toLowerCase().includes("morning") ? 1170 : 990;
   if (minutes >= cutoff) date.setDate(date.getDate() + 1);
   return date;
 }
@@ -796,7 +796,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
     return (
       <View className="flex-1 items-center justify-center px-4" style={{ backgroundColor: previewTheme.page }}>
         <Text className="text-base font-semibold text-center" style={themedTextStyle}>
-          Loading daily milk booking details...
+          Loading Karava paal booking details...
         </Text>
       </View>
     );
@@ -827,7 +827,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
     >
       <View className="flex-row items-center justify-between mb-3 px-1">
         <View>
-          <Text className="text-lg font-black" style={themedTextStyle}>Daily Milk</Text>
+          <Text className="text-lg font-black" style={themedTextStyle}>Karava paal</Text>
           <Text className="text-xs mt-0.5" style={themedSubtleTextStyle}>Booking and delivery status</Text>
         </View>
         <View className="flex-row items-center">
@@ -836,7 +836,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
             disabled={refreshing}
             activeOpacity={0.8}
             accessibilityRole="button"
-            accessibilityLabel="Refresh daily milk status"
+            accessibilityLabel="Refresh Karava paal status"
             className="w-8 h-8 rounded-full border items-center justify-center mr-2"
             style={{
               backgroundColor: previewTheme.softCard,
@@ -881,7 +881,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
             <View className="flex-1">
               <View className="flex-row items-center justify-between">
                 <Text className="text-base font-black flex-1 mr-2" style={themedTextStyle} numberOfLines={1}>
-                  {activeBooking.productname || "Daily Milk"}
+                  {activeBooking.productname || "Karava paal"}
                 </Text>
                 <Icon name={showBookingDetails ? "chevron-up" : "chevron-down"} size={15} color={previewTheme.subtleText} />
               </View>
@@ -1156,7 +1156,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
               >
                 <Icon name="comments" size={15} color={previewTheme.accent} />
                 <Text className="text-xs font-bold ml-2" style={{ color: previewTheme.accent }}>
-                  Daily Milk Complaint
+                  Karava paal Complaint
                 </Text>
               </TouchableOpacity>
             </View>

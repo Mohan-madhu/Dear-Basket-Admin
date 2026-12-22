@@ -430,7 +430,7 @@ const PartnerUserMappingScreen = () => {
                   No customers found
                 </Text>
                 <Text className="text-gray-400 mt-1 text-center">
-                  No daily milk customers are available to assign
+                  No Karava paal customers are available to assign
                 </Text>
               </View>
             ) : (

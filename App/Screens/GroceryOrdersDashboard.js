@@ -854,7 +854,7 @@ const PartnerWiseGroupedOrders = ({ partners, navigation }) => {
                               const badgeBg = isKitchenOrder ? "#fdf2f8" : isDailyMilkOrder ? "#ecfdf5" : "#eff6ff";
                               const badgeBorder = isKitchenOrder ? "#fbcfe8" : isDailyMilkOrder ? "#a7f3d0" : "#bfdbfe";
                               const badgeText = isKitchenOrder ? "#be185d" : isDailyMilkOrder ? "#059669" : "#2563eb";
-                              const badgeLabel = isKitchenOrder ? "Kitchen Order" : isDailyMilkOrder ? "Daily Milk" : "Fast Delivery";
+                              const badgeLabel = isKitchenOrder ? "Kitchen Order" : isDailyMilkOrder ? "Karava paal" : "Fast Delivery";
 
                               return (
                             <View
@@ -1293,7 +1293,7 @@ const GroceryOrdersDashboard = ({ navigation }) => {
             ),
             tabBarLabel: ({ color }) => (
               <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <Text style={{ color, fontWeight: "600" }}>Daily Milk</Text>
+                <Text style={{ color, fontWeight: "600" }}>Karava paal</Text>
                 {dailyCount > 0 && (
                   <View
                     style={{

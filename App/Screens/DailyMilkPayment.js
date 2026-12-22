@@ -95,7 +95,7 @@ const DailyMilkPayment = () => {
         const bookingId = item?.dailymilkstatusid;
         const { balanceAmount } = getPaymentState(item);
         if (!bookingId || !userData?.transid || balanceAmount < 0.01) {
-            Alert.alert("Payment unavailable", "There is no payable Daily Milk balance for this booking.");
+            Alert.alert("Payment unavailable", "There is no payable Karava paal balance for this booking.");
             return;
         }
         if (processingPaymentKey) return;
@@ -106,10 +106,10 @@ const DailyMilkPayment = () => {
                 orderType: "DAILYMILK_BALANCE",
                 orderId: bookingId,
                 userData,
-                description: `Daily Milk delivered balance ${bookingId}`,
+                description: `Karava paal delivered balance ${bookingId}`,
             });
             if (result?.verification?.success) {
-                Alert.alert("Payment successful", "Your Daily Milk balance has been updated.");
+                Alert.alert("Payment successful", "Your Karava paal balance has been updated.");
                 await fetchPaymentData();
             }
         } catch (error) {
@@ -380,7 +380,7 @@ const DailyMilkPayment = () => {
                     <TouchableOpacity onPress={() => navigation.goBack()} className="mr-3">
                         <Ionicons name="arrow-back" size={24} color="black" />
                     </TouchableOpacity>
-                    <Text className="text-xl font-bold text-gray-900">Daily Milk Payments</Text>
+                    <Text className="text-xl font-bold text-gray-900">Karava paal Payments</Text>
                 </View>
             </View>
 

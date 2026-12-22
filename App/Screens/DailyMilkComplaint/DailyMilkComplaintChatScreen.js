@@ -112,8 +112,8 @@ export default function DailyMilkComplaintChatScreen() {
   const readerRole = isAdmin ? "ADMIN" : "USER";
   const readerId = identity?.transid;
   const title = isAdmin
-    ? targetUser.username || targetUser.name || targetUser.userid || "Daily Milk User"
-    : "Daily Milk Support";
+    ? targetUser.username || targetUser.name || targetUser.userid || "Karava paal User"
+    : "Karava paal Support";
   const subtitle = isAdmin
     ? targetUser.usermobile || targetUser.mobile || targetUser.userid || "Complaint conversation"
     : "Admin assistance";
@@ -363,7 +363,7 @@ export default function DailyMilkComplaintChatScreen() {
                 <Text style={styles.emptyText}>
                   {isAdmin
                     ? "Send a reply to start assisting this user."
-                    : "Describe your Daily Milk issue. Your message will go directly to the admin team."}
+                    : "Describe your Karava paal issue. Your message will go directly to the admin team."}
                 </Text>
               </View>
             }

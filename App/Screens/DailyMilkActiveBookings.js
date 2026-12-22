@@ -59,13 +59,13 @@ const DailyMilkActiveBookings = () => {
                 orderId: bookingId,
                 userData: {
                     transid: selectedBooking.userid,
-                    name: selectedBooking.name || "Daily Milk customer",
+                    name: selectedBooking.name || "Karava paal customer",
                     mobile: selectedBooking.mobile || selectedBooking.user_mobile || "",
                 },
-                description: `Daily Milk delivered balance ${bookingId}`,
+                description: `Karava paal delivered balance ${bookingId}`,
             });
             if (result?.verification?.success) {
-                Alert.alert("Payment successful", "The Daily Milk balance has been updated.");
+                Alert.alert("Payment successful", "The Karava paal balance has been updated.");
                 setModalVisible(false);
                 await getActiveBookingsFromDB();
             }

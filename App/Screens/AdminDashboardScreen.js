@@ -65,7 +65,7 @@
 
 //   const milkManagementCards = [
 //     { id: 5, title: "Milk Approval", gradient: gradientPairs[4], screen: "DailyMilkRegistrationApprovalScreen", icon: "check-decagram" },
-//     { id: 6, title: "Manage Daily Milk Users", gradient: gradientPairs[5], screen: "ManageDailyMilkRegistrationScreen", icon: "clipboard-text" },
+//     { id: 6, title: "Manage Karava paal Users", gradient: gradientPairs[5], screen: "ManageDailyMilkRegistrationScreen", icon: "clipboard-text" },
 //     { id: 7, title: "View Milk Users", gradient: gradientPairs[6], screen: "ViewDailyMilkRegisteredUsersScreen", icon: "account-multiple" },
 //     { id: 8, title: "Manage Products", gradient: gradientPairs[7], screen: "Main", icon: "bottle-tonic" },
 //     // { id: 14, title: "Check the Product Create UI", gradient: gradientPairs[13], screen: "Prod", icon: "bottle-tonic" },
@@ -74,7 +74,7 @@
 
 //   const deliveryOrdersCards = [
 //     { id: 10, title: "Fast Delivery Orders", gradient: gradientPairs[9], screen: "MyOrdersScreen_FAST", icon: "truck-fast" },
-//     { id: 11, title: "Daily Milk Orders", gradient: gradientPairs[10], screen: "MyOrdersScreen_DAILYMILK", icon: "clipboard-list" },
+//     { id: 11, title: "Karava paal Orders", gradient: gradientPairs[10], screen: "MyOrdersScreen_DAILYMILK", icon: "clipboard-list" },
 //     { id: 13, title: "All Orders", gradient: gradientPairs[12], screen: "MyOrdersScreen", icon: "truck-check-outline" },
 //     { id: 12, title: "Order Analytics", gradient: gradientPairs[11], screen: "OrderAnalyticsScreen", icon: "chart-bar" },
 //   ];
@@ -226,7 +226,7 @@
 // export default AdminDashboardScreen;
 
 // AdminDashboardScreen.jsx
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { clearCart } from '../Redux/CartReducer';
 import { clearFavorites } from '../Redux/FavouriteReducer';
@@ -234,12 +234,13 @@ import { View, Text, TouchableOpacity, ScrollView, Dimensions, Platform, StatusB
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import Toaster from '../../App_Utils/Services/ToastService';
 import Storage from '../../App_Utils/Services/StorageService';
 import { resetToLogin } from '../../App_Utils/Services/AuthNavigationService';
 import { Ionicons } from '@expo/vector-icons';
+import { API } from '../../App_Utils/Services/APIService';
 
 
 
@@ -251,6 +252,22 @@ const AdminDashboardScreen = () => {
   const { width } = Dimensions.get('window');
   const cardWidth = width * 0.45;
   const [loggingOut, setLoggingOut] = useState(false);
+  const [badgeCounts, setBadgeCounts] = useState({});
+
+  const loadBadgeCounts = useCallback(async () => {
+    try {
+      const response = await API.GET_FRESH('AdminDashboard/BadgeCounts');
+      setBadgeCounts(response?.Response || {});
+    } catch (error) {
+      console.warn('Admin badge counts unavailable:', error?.message || error);
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    loadBadgeCounts();
+    const refreshTimer = setInterval(loadBadgeCounts, 15000);
+    return () => clearInterval(refreshTimer);
+  }, [loadBadgeCounts]));
 
   // ===== Custom Header (always visible, independent of Stack) =====
   const Header = () => (
@@ -385,7 +402,7 @@ const AdminDashboardScreen = () => {
     { id: 101, title: 'Add New User', gradient: gradientPairs[0], screen: 'NewUser', icon: 'account-plus' },
     { id: 102, title: 'Manage Users', gradient: gradientPairs[1], screen: 'ManageUsersScreen', icon: 'account-group' },
     { id: 108, title: 'App Settings', gradient: ['#0f172a', '#334155'], screen: 'AdminFeatureSettings', icon: 'cog-outline' },
-    { id: 107, title: 'Partner Applications', gradient: ['#2563eb', '#1d4ed8'], screen: 'PartnerApplicationApproval', icon: 'account-check-outline' },
+     { id: 107, title: 'Partner Applications', gradient: ['#2563eb', '#1d4ed8'], screen: 'PartnerApplicationApproval', icon: 'account-check-outline', badgeKey: 'partnerApplications' },
     { id: 103, title: 'User-Partner Mapping', gradient: gradientPairs[2], screen: 'PartnerUserMappingScreen', icon: 'account-switch' },
     { id: 104, title: 'View Mappings', gradient: gradientPairs[3], screen: 'ViewPartnerUserMappingScreen', icon: 'link' },
     { id: 105, title: 'View Partner Orders', gradient: gradientPairs[4], screen: 'ViewPartnerOrderScreen', icon: 'cart-outline' },
@@ -393,35 +410,35 @@ const AdminDashboardScreen = () => {
   ];
 
   const milkManagementCards = [
-    { id: 201, title: 'Milk Approval', gradient: gradientPairs[6], screen: 'DailyMilkRegistrationApprovalScreen', icon: 'check-decagram' },
-    { id: 202, title: 'Daily Milk Status Dashboard', gradient: gradientPairs[7], screen: 'DailyMilk_Dashboard_Admin', icon: 'check-decagram' },
-    { id: 203, title: 'Pregnancy Applications', gradient: gradientPairs[8], screen: 'AdminPregnancyApproval', icon: 'baby-face-outline' },
-    { id: 204, title: 'Manage Daily Milk Users', gradient: gradientPairs[9], screen: 'ManageDailyMilkRegistrationScreen', icon: 'clipboard-text' },
+     { id: 201, title: 'Milk Approval', gradient: gradientPairs[6], screen: 'DailyMilkRegistrationApprovalScreen', icon: 'check-decagram', badgeKey: 'milkApproval' },
+    { id: 202, title: 'Karava paal Status Dashboard', gradient: gradientPairs[7], screen: 'DailyMilk_Dashboard_Admin', icon: 'check-decagram' },
+     { id: 203, title: 'Pregnancy Applications', gradient: gradientPairs[8], screen: 'AdminPregnancyApproval', icon: 'baby-face-outline', badgeKey: 'pregnancyApplications' },
+    { id: 204, title: 'Manage Karava paal Users', gradient: gradientPairs[9], screen: 'ManageDailyMilkRegistrationScreen', icon: 'clipboard-text' },
     { id: 205, title: 'View Milk Users', gradient: gradientPairs[10], screen: 'ViewDailyMilkRegisteredUsersScreen', icon: 'account-multiple' },
     { id: 206, title: 'Manage Products', gradient: gradientPairs[11], screen: 'Main', icon: 'bottle-tonic' },
     { id: 207, title: 'Product Offers', gradient: gradientPairs[12], screen: 'OfferViewScreen', icon: 'tag' },
-    { id: 208, title: 'Daily Milk Accounts', gradient: gradientPairs[13], screen: 'DailyMilk_AccountsManage', icon: 'tag' },
-    { id: 209, title: 'Daily Milk Active Bookings', gradient: gradientPairs[14], screen: 'DailyMilkActiveBookingScreen', icon: 'tag' },
+    { id: 208, title: 'Karava paal Accounts', gradient: gradientPairs[13], screen: 'DailyMilk_AccountsManage', icon: 'tag' },
+    { id: 209, title: 'Karava paal Active Bookings', gradient: gradientPairs[14], screen: 'DailyMilkActiveBookingScreen', icon: 'tag' },
     { id: 210, title: 'Manage Milk Products', gradient: gradientPairs[15], screen: 'DailyMilkProductsManageScreen', icon: 'bottle-tonic-plus' },
-    { id: 211, title: 'Milk Complaints', gradient: ['#0891b2', '#164e63'], screen: 'DailyMilkComplaintAdminInbox', icon: 'message-text-outline' },
-    { id: 212, title: 'Milk Cancellation Requests', gradient: ['#e11d48', '#9f1239'], screen: 'DailyMilkCancellationRequests', icon: 'account-cancel-outline' },
+     { id: 211, title: 'Milk Complaints', gradient: ['#0891b2', '#164e63'], screen: 'DailyMilkComplaintAdminInbox', icon: 'message-text-outline', badgeKey: 'milkComplaints' },
+     { id: 212, title: 'Milk Cancellation Requests', gradient: ['#e11d48', '#9f1239'], screen: 'DailyMilkCancellationRequests', icon: 'account-cancel-outline', badgeKey: 'milkCancellationRequests' },
   ];
 
   const deliveryOrdersCards = [
-    { id: 301, title: 'Fast Delivery Orders', gradient: gradientPairs[15], screen: 'MyOrdersScreen_FAST', icon: 'truck-fast' },
-    { id: 302, title: 'Daily Milk Grocery Orders', gradient: gradientPairs[16], screen: 'MyOrdersScreen_DAILYMILK', icon: 'clipboard-list' },
-    { id: 308, title: 'Kitchen Orders', gradient: ['#f472b6', '#db2777'], screen: 'MyOrdersScreen_KITCHEN', icon: 'silverware-fork-knife' },
+     { id: 301, title: 'Fast Delivery Orders', gradient: gradientPairs[15], screen: 'MyOrdersScreen_FAST', icon: 'truck-fast', badgeKey: 'fastDeliveryOrders' },
+     { id: 302, title: 'Karava paal Grocery Orders', gradient: gradientPairs[16], screen: 'MyOrdersScreen_DAILYMILK', icon: 'clipboard-list', badgeKey: 'dailyMilkGroceryOrders' },
+     { id: 308, title: 'Kitchen Orders', gradient: ['#f472b6', '#db2777'], screen: 'MyOrdersScreen_KITCHEN', icon: 'silverware-fork-knife', badgeKey: 'kitchenOrders' },
     { id: 303, title: 'All Orders', gradient: gradientPairs[17], screen: 'MyOrdersScreen', icon: 'truck-check-outline' },
     { id: 304, title: 'Order Analytics', gradient: gradientPairs[18], screen: 'GroceryOrdersDashboard', icon: 'chart-bar' },
     { id: 306, title: 'Payout Analytics', gradient: ['#22c55e', '#16a34a'], screen: 'FastDeliveryPartnerPayoutDashboard', icon: 'chart-timeline-variant' },
-    { id: 307, title: 'Payment Approval', gradient: ['#0ea5e9', '#0284c7'], screen: 'FastDeliveryPartnerPaymentApprovalScreen', icon: 'clipboard-check-outline' },
-    { id: 305, title: 'Return Orders', gradient: gradientPairs[19], screen: 'ProductReturnAdminScreen', icon: 'backup-restore' },
+     { id: 307, title: 'Payment Approval', gradient: ['#0ea5e9', '#0284c7'], screen: 'FastDeliveryPartnerPaymentApprovalScreen', icon: 'clipboard-check-outline', badgeKey: 'paymentApproval' },
+     { id: 305, title: 'Return Orders', gradient: gradientPairs[19], screen: 'ProductReturnAdminScreen', icon: 'backup-restore', badgeKey: 'returnOrders' },
   ];
 
   const kitchenCards = [
     { id: 401, title: 'Add Kitchen Partner', gradient: gradientPairs[20], screen: 'AddKitchenPartnerScreen', icon: 'chef-hat' },
     { id: 402, title: 'Manage Kitchen Partners', gradient: gradientPairs[21], screen: 'ManageKitchenPartnersScreen', icon: 'storefront-outline' },
-    { id: 403, title: 'Kitchen Orders', gradient: ['#f472b6', '#db2777'], screen: 'MyOrdersScreen_KITCHEN', icon: 'silverware-fork-knife' },
+     { id: 403, title: 'Kitchen Orders', gradient: ['#f472b6', '#db2777'], screen: 'MyOrdersScreen_KITCHEN', icon: 'silverware-fork-knife', badgeKey: 'kitchenOrders' },
   ];
 
   const handleCardPress = (screenName) => {
@@ -452,6 +469,12 @@ const AdminDashboardScreen = () => {
   const getCardKey = (card, index) => `${card.id}-${card.screen || 'screen'}-${index}`;
 
   // ===== Card UI =====
+  const formatBadgeCount = (value) => {
+    const count = Number(value || 0);
+    if (count <= 0) return null;
+    return count > 99 ? '99+' : String(count);
+  };
+
   const DashboardCard = ({ card, index }) => (
     <Animated.View
       entering={FadeInDown.delay(index * 100).duration(500)}
@@ -461,7 +484,14 @@ const AdminDashboardScreen = () => {
       <TouchableOpacity onPress={() => handleCardPress(card.screen)} activeOpacity={0.8}>
         <Animated.View entering={ZoomIn.delay(index * 150)} className="rounded-xl overflow-hidden shadow-lg min-h-[130px]">
           <LinearGradient colors={card.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} className="flex-1 p-4 justify-center items-center">
-            <MaterialCommunityIcons name={card.icon} size={36} color="white" style={{ marginBottom: 8 }} />
+            <View style={{ position: 'relative' }}>
+              <MaterialCommunityIcons name={card.icon} size={36} color="white" style={{ marginBottom: 8 }} />
+              {card.badgeKey && formatBadgeCount(badgeCounts[card.badgeKey]) && (
+                <View style={{ position: 'absolute', top: -12, right: -18, minWidth: 24, height: 24, paddingHorizontal: 5, borderRadius: 12, backgroundColor: '#dc2626', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)' }}>
+                  <Text style={{ color: 'white', fontSize: 11, fontWeight: '800' }}>{formatBadgeCount(badgeCounts[card.badgeKey])}</Text>
+                </View>
+              )}
+            </View>
             <Text className="text-white text-center font-semibold text-sm">{card.title}</Text>
           </LinearGradient>
         </Animated.View>

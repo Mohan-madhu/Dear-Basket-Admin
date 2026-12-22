@@ -41,7 +41,7 @@ export default function QR_Popup() {
   };
 
   const GetOrders = async () => {
-    setLoading(true, "Fetching Daily Milk Orders");
+    setLoading(true, "Fetching Karava paal Orders");
 
     try {
       // Query the scanned delivery date when supplied; otherwise use today.
@@ -117,7 +117,7 @@ export default function QR_Popup() {
           />
           <Text className="text-lg">
             {key === "milk"
-              ? "Daily Milk"
+              ? "Karava paal"
               : key === "grocery"
               ? "Grocery"
               : "Laundry"}

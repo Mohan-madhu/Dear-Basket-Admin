@@ -38,7 +38,7 @@ export const Config = {
        startMinute: 0,
        endHour: 9,
        endMinute: 0,
-       cutoffHour: 21,
+        cutoffHour: 19,
        cutoffMinute: 30,
        deliveryOffsetBeforeCutoff: 1,
        deliveryOffsetAfterCutoff: 2,

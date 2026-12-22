@@ -26,7 +26,7 @@ const ViewDailyMilkUsers = () => {
 
   const fetchData = async () => {
     try {
-      setLoading(true, "Fetching daily milk registered users...");
+      setLoading(true, "Fetching Karava paal registered users...");
       const res = await API.GET("DailyMilkRegistration/View");
 
       setUsers(res.Response);
@@ -139,7 +139,7 @@ const ViewDailyMilkUsers = () => {
           className="mb-6"
         >
           <Text className="text-2xl font-bold text-gray-800">
-            View Daily Milk Registered Users
+            View Karava paal Registered Users
           </Text>
           <Text className="text-gray-500 mt-1">
             Click a user to view their History
@@ -221,7 +221,7 @@ const ViewDailyMilkUsers = () => {
         <View className="flex-1  bg-gray-800 p-2">
           <View className="flex-row justify-between items-center mb-4">
             <Text className="text-xl font-bold text-white">
-              {selectedUser?.name+"'s"} Daily Milk Details
+              {selectedUser?.name+"'s"} Karava paal Details
             </Text>
             <TouchableOpacity
               onPress={() => setSelectedUser(null)}

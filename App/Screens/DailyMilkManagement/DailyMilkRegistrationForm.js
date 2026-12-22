@@ -156,7 +156,7 @@ export default function DailyMilkRegistrationForm({ userData, onRegistered }) {
       if (!(await checkAssignment())) return;
       setLoading(true, "Opening ₹199 refundable security deposit payment...");
       await payDailyMilkDeposit({ registration: payload, userData });
-      Alert.alert("Done", "Payment successful. Your Daily Milk registration is active.", [
+      Alert.alert("Done", "Payment successful. Your Karava paal registration is active.", [
         {
           text: "OK",
           onPress: () => {
@@ -168,7 +168,7 @@ export default function DailyMilkRegistrationForm({ userData, onRegistered }) {
       if (error?.stage === "checkout") {
         Alert.alert(
           "Payment cancelled",
-          "Your ₹199 deposit was not charged and no Daily Milk registration was created."
+          "Your ₹199 deposit was not charged and no Karava paal registration was created."
         );
       } else if (error?.stage === "verify") {
         Alert.alert(

@@ -177,7 +177,7 @@ export default function UpcomingBookingCard({ booking }) {
 
       {/* Plan details */}
       <View className="mt-4">
-        <Row icon="water-outline" label="Product" value={booking.productname || "Daily Milk"} />
+        <Row icon="water-outline" label="Product" value={booking.productname || "Karava paal"} />
         <Row
           icon="layers-outline"
           label="Quantity"
@@ -215,7 +215,7 @@ export default function UpcomingBookingCard({ booking }) {
             subtitle={
               isPaid
                 ? null
-                : "Once deliveries start, this page shows your daily milk and the Pay option for the milk you have received."
+                : "Once deliveries start, this page shows your Karava paal and the Pay option for the milk you have received."
             }
           />
         </View>

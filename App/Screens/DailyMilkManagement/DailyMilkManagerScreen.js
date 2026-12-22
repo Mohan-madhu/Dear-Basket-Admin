@@ -49,7 +49,7 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
   }, [phaseInfo.activeBookings, phaseInfo.latestBooking?.transid]);
 
   const handleBookingCompleted = useCallback(async () => {
-    setLoading(true, "Refreshing Daily Milk...");
+    setLoading(true, "Refreshing Karava paal...");
     try {
       setModeOverride(null);
       await refreshAll({ silent: true });
@@ -60,7 +60,7 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
 
   const handleRegistered = useCallback(async () => {
     setModeOverride(null);
-    setLoading(true, "Refreshing Daily Milk...");
+    setLoading(true, "Refreshing Karava paal...");
     try {
       await refreshAll({ silent: true });
     } finally {
@@ -69,7 +69,7 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
   }, [refreshAll, setLoading]);
 
   const askDemo = useCallback(() => {
-    Alert.alert("Demo Daily Milk", "Select delivery batch.", [
+    Alert.alert("Demo Karava paal", "Select delivery batch.", [
       { text: "Morning", onPress: () => submitDemo("Morning") },
       { text: "Evening", onPress: () => submitDemo("Evening") },
       { text: "Cancel", style: "cancel" },
@@ -85,7 +85,7 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
       <View className="flex-1 bg-slate-950 items-center justify-center">
         <ActivityIndicator color="#22d3ee" size="large" />
         <Text className="text-slate-300 mt-4 font-semibold">
-          Loading Daily Milk...
+          Loading Karava paal...
         </Text>
       </View>
     );
@@ -96,7 +96,7 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
       <CenterState
         icon="person-circle-outline"
         title="Login required"
-        subtitle="Please login again to manage Daily Milk."
+        subtitle="Please login again to manage Karava paal."
         actionLabel="Refresh"
         onAction={() => refreshAll()}
       />
@@ -107,8 +107,8 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
     return (
       <CenterState
         icon="lock-closed-outline"
-        title="Daily Milk is currently unavailable"
-        subtitle="Daily Milk booking and renewal have been paused by the admin."
+        title="Karava paal is currently unavailable"
+        subtitle="Karava paal booking and renewal have been paused by the admin."
         actionLabel="Refresh"
         onAction={() => refreshAll()}
       />
@@ -163,7 +163,7 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
           onPress={() => setModeOverride("re-register")}
           className="mx-4 rounded-2xl bg-cyan-500 px-4 py-4 items-center"
         >
-          <Text className="text-slate-950 font-black">Register for Daily Milk Again</Text>
+          <Text className="text-slate-950 font-black">Register for Karava paal Again</Text>
         </TouchableOpacity>
       </ScrollView>
     );
@@ -174,7 +174,7 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
       <CenterState
         icon="hourglass-outline"
         title="Waiting for approval"
-        subtitle="Your Daily Milk registration is pending admin approval."
+        subtitle="Your Karava paal registration is pending admin approval."
         actionLabel="Refresh"
         onAction={() => refreshAll()}
       />
@@ -246,7 +246,7 @@ export default function DailyMilkManagerScreen({ refreshKey }) {
         <CenterState
           icon="alert-circle-outline"
           title="Renewal data unavailable"
-          subtitle="Please refresh Daily Milk details before renewing."
+          subtitle="Please refresh Karava paal details before renewing."
           actionLabel="Refresh"
           onAction={() => {
             setModeOverride(null);

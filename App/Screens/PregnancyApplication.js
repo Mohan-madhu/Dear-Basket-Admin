@@ -488,7 +488,7 @@ export default function NewPregnancyApplication({ navigation }) {
         <ScrollView className="flex-1 bg-gray-50 p-4" showsVerticalScrollIndicator={false}>
             <View className="mb-6">
                 <Text className="text-2xl font-bold text-gray-800 mb-2">New Pregnancy Application</Text>
-                <Text className="text-gray-600">Fill the form to apply for daily milk benefits during pregnancy</Text>
+                <Text className="text-gray-600">Fill the form to apply for Karava paal benefits during pregnancy</Text>
             </View>
 
             {/* Personal Information */}
@@ -655,7 +655,7 @@ export default function NewPregnancyApplication({ navigation }) {
                     {[
                         "Benefits are applicable only during pregnancy period",
                         "Approval subject to verification of documents",
-                        "Must be an active daily milk customer with current booking",
+                        "Must be an active Karava paal customer with current booking",
                         "If approved, you will receive 250ml of milk daily during pregnancy period",
                         "Benefits start from approval date until expected delivery month",
                         `Current date must be within pregnancy period (${PREGNANCY_BENEFIT_MONTHS} months from start)`,

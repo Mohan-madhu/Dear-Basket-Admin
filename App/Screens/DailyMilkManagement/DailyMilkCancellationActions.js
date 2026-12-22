@@ -99,7 +99,7 @@ export default function DailyMilkCancellationActions({
       );
     } catch (error) {
       console.warn(
-        "Daily Milk cancellation status unavailable:",
+        "Karava paal cancellation status unavailable:",
         error?.message || error
       );
     }
@@ -235,7 +235,7 @@ export default function DailyMilkCancellationActions({
             onPress={openModal}
             className="rounded-xl border border-rose-400/40 bg-rose-500/10 py-3 items-center"
           >
-            <Text className="text-rose-200 font-bold">Request Daily Milk Cancellation</Text>
+            <Text className="text-rose-200 font-bold">Request Karava paal Cancellation</Text>
           </TouchableOpacity>
           <Text className="text-slate-500 text-xs text-center mt-2">
             ₹199 refundable deposit · manual bank refund after admin approval
@@ -254,7 +254,7 @@ export default function DailyMilkCancellationActions({
           className="flex-1 justify-end bg-black/70"
         >
           <View className="max-h-[92%] rounded-t-3xl border border-slate-700 bg-slate-950 p-5">
-            <Text className="text-white text-xl font-black mb-1">Cancel Daily Milk</Text>
+            <Text className="text-white text-xl font-black mb-1">Cancel Karava paal</Text>
             <Text className="text-slate-400 text-sm mb-4">
               Admin approval is required. The ₹199 deposit is refunded manually to your bank account after approval. It is not adjusted against milk bills.
             </Text>

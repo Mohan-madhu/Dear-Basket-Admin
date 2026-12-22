@@ -353,7 +353,7 @@ const PregnancyApplications = ({ navigation }) => {
                         </Text>
                         {activeTab === 'current' && (
                             <Text className="text-gray-400 text-center mt-2">
-                                Add a new application to start receiving 250ml daily milk benefits
+                                Add a new application to start receiving 250ml Karava paal benefits
                             </Text>
                         )}
                     </View>

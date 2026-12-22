@@ -34,11 +34,11 @@ const DATE_FILTERS = [
 
 const ORDER_TYPE_FILTERS = [
   { key: 'all', label: 'All Types', code: null },
-  { key: 'milk', label: 'Daily Milk', code: 3 },
+  { key: 'milk', label: 'Karava paal', code: 3 },
   { key: 'kitchen', label: 'Kitchen Order', code: 4 },
-  { key: 'daily_grocery', label: 'Daily Milk Grocery', code: 1 },
+  { key: 'daily_grocery', label: 'Karava paal Grocery', code: 1 },
   { key: 'fast_grocery', label: 'Fast Grocery', code: 0 },
-  { key: 'demo_milk', label: 'Demo Daily Milk', code: 2 },
+  { key: 'demo_milk', label: 'Demo Karava paal', code: 2 },
 ];
 
 const ORDER_PAGE_SIZE = 10;
@@ -248,7 +248,7 @@ const MyOrdersScreen = () => {
   const getScreenTitle = () => {
 
    if (ordertype === 'fast') return 'Fast Delivery Orders';
-    if (ordertype === 'dailymilk') return 'Daily Milk Grocery Orders';
+    if (ordertype === 'dailymilk') return 'Karava paal Grocery Orders';
     if (ordertype === 'kitchen') return 'Kitchen Orders';
     if (isallorders) return 'All Orders';
 
@@ -497,7 +497,7 @@ const MyOrdersScreen = () => {
       try {
         navigation.navigate('Home', params);
       } catch {
-        Alert.alert('Navigation Error', 'Unable to open Daily Milk right now.');
+        Alert.alert('Navigation Error', 'Unable to open Karava paal right now.');
       }
     }
   };
@@ -677,8 +677,8 @@ const MyOrdersScreen = () => {
 
     if (ordertype === 'dailymilk') {
       return {
-        title: 'No Daily Milk Grocery Orders',
-        subtitle: 'No daily milk grocery orders found for the selected period.',
+        title: 'No Karava paal Grocery Orders',
+        subtitle: 'No Karava paal grocery orders found for the selected period.',
       };
     }
 
@@ -914,7 +914,7 @@ const MyOrdersScreen = () => {
                 </View>
                 <View className="ml-2 flex-1">
                   <Text className="text-sm font-bold text-gray-900">
-                    Daily Milk Subscription
+                    Karava paal Subscription
                   </Text>
                   <Text className="text-[10px] text-gray-500 mt-0.5">
                     {dailyMilkPhase === 'active'
@@ -946,7 +946,7 @@ const MyOrdersScreen = () => {
                       className="text-xs font-bold text-gray-900 flex-1 mr-2"
                       numberOfLines={1}
                     >
-                      {booking?.productname || 'Daily Milk'}
+                      {booking?.productname || 'Karava paal'}
                     </Text>
                     <View
                       className={`px-2 py-0.5 rounded-full border ${isActive

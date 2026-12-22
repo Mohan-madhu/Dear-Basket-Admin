@@ -10,7 +10,7 @@ const ViewDailyMilkDeliveryOrdersScreen = () => {
                 className="flex items-center justify-center"
             >
                 <Text className="text-xl font-bold text-gray-700 mb-4">
-                    No Daily Milk Delivery Orders
+                    No Karava paal Delivery Orders
                 </Text>
                 <Text className="text-center text-gray-500">
                     It looks like you don’t have any orders at the moment.

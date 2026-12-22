@@ -382,7 +382,7 @@ const ViewCartScreen = () => {
                     : null;
 
             if (!registrations) {
-                throw new Error("Daily Milk status response was not a list");
+                throw new Error("Karava paal status response was not a list");
             }
 
             const isEligible = registrations.some((registration) =>
@@ -401,7 +401,7 @@ const ViewCartScreen = () => {
             setisdailymilkuser(false);
             setDeliveryOption(1);
             setdeliveryfee(NORMAL_DELIVERY_CHARGE);
-            Toaster.errortop("Unable to check Daily Milk eligibility. Please try again.");
+            Toaster.errortop("Unable to check Karava paal eligibility. Please try again.");
         } finally {
             if (dailyMilkCheckInFlightRef.current === userId) {
                 dailyMilkCheckInFlightRef.current = null;
@@ -597,7 +597,7 @@ const ViewCartScreen = () => {
                 const partnerLetter = getPartnerLetter(mappedpartnerid);
 
                 if (!mappedpartnerid || !partnerLetter) {
-                    Toaster.errortop("Daily Milk partner mapping is missing. Please contact support.");
+                    Toaster.errortop("Karava paal partner mapping is missing. Please contact support.");
                     log("Missing or invalid mappedpartnerid for Daily Milk order", "ERROR");
                     return;
                 }
@@ -610,7 +610,7 @@ const ViewCartScreen = () => {
                 console.log("Current Date (IST):", date);
                 console.log("Current IST Hour:", pad2(hour));
                 console.log(
-                    "Daily Milk Delivery Type:",
+                    "Karava paal Delivery Type:",
                     `${selectedDeliveryType} (${pad2(schedule.startHour)}:${pad2(schedule.startMinute || 0)}-${pad2(schedule.endHour)}:${pad2(schedule.endMinute || 0)}, cutoff ${pad2(schedule.cutoffHour)}:${pad2(schedule.cutoffMinute || 0)})`
                 );
 
@@ -1008,10 +1008,10 @@ const ViewCartScreen = () => {
                                                             </View>
                                                             <View className="flex-1">
                                                                 <Text className="text-sm font-bold text-gray-900">
-                                                                    Show Daily Milk Option
+                                                                    Show Karava paal Option
                                                                 </Text>
                                                                 <Text className="text-xs text-green-700 mt-0.5">
-                                                                    Combine with daily milk delivery for FREE
+                                                                    Combine with Karava paal delivery for FREE
                                                                 </Text>
                                                             </View>
                                                         </View>
@@ -1037,14 +1037,14 @@ const ViewCartScreen = () => {
                                                         <View className="flex-1">
                                                             <View className="flex-row items-center justify-between">
                                                                 <Text className="text-base font-bold text-gray-900">
-                                                                    With Daily Milk
+                                                                    With Karava paal
                                                                 </Text>
                                                                 <Text className="text-sm font-bold text-green-600">
                                                                     FREE
                                                                 </Text>
                                                             </View>
                                                             <Text className="text-xs text-gray-500 mt-1">
-                                                                Combine this order with your daily milk delivery route.
+                                                                Combine this order with your Karava paal delivery route.
                                                             </Text>
                                                         </View>
 

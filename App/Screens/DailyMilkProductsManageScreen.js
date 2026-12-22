@@ -119,7 +119,7 @@ const DailyMilkProductsManageScreen = () => {
       try {
         isFetchingRef.current = true;
         if (showLoader) {
-          setLoading(true, "Fetching daily milk products...");
+          setLoading(true, "Fetching Karava paal products...");
         }
         const res = await API.GET("DailyMilkProducts");
         if (isMountedRef.current) {
@@ -128,7 +128,7 @@ const DailyMilkProductsManageScreen = () => {
       } catch (error) {
         console.error("DailyMilkProducts fetch error:", error);
         if (isMountedRef.current) {
-          Alert.alert("Error", "Failed to fetch daily milk products.");
+          Alert.alert("Error", "Failed to fetch Karava paal products.");
         }
       } finally {
         isFetchingRef.current = false;
@@ -277,7 +277,7 @@ const DailyMilkProductsManageScreen = () => {
     try {
       isSavingRef.current = true;
       setIsSaving(true);
-      setLoading(true, isEditing ? "Updating daily milk product..." : "Creating daily milk product...");
+      setLoading(true, isEditing ? "Updating Karava paal product..." : "Creating Karava paal product...");
 
       const currentUser = await getCurrentUserName();
       const imagePath = await uploadImageIfNeeded();
@@ -307,7 +307,7 @@ const DailyMilkProductsManageScreen = () => {
       console.error("DailyMilkProducts save error:", error);
       Alert.alert(
         "Save Failed",
-        getUserFacingErrorMessage(error, "Could not save the daily milk product.")
+        getUserFacingErrorMessage(error, "Could not save the Karava paal product.")
       );
     } finally {
       isSavingRef.current = false;
@@ -319,7 +319,7 @@ const DailyMilkProductsManageScreen = () => {
   const handleDelete = (product) => {
     Alert.alert(
       "Delete Product",
-      `Delete ${product?.name || "this product"} from daily milk booking?`,
+      `Delete ${product?.name || "this product"} from Karava paal booking?`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -327,7 +327,7 @@ const DailyMilkProductsManageScreen = () => {
           style: "destructive",
           onPress: async () => {
             try {
-              setLoading(true, "Deleting daily milk product...");
+              setLoading(true, "Deleting Karava paal product...");
               await API.DELETE("DailyMilkProducts", { transid: product?.transid });
               if (form.transid === product?.transid) {
                 resetForm();
@@ -336,7 +336,7 @@ const DailyMilkProductsManageScreen = () => {
               await fetchProducts(false);
             } catch (error) {
               console.error("DailyMilkProducts delete error:", error);
-              Alert.alert("Delete Failed", "Could not delete the daily milk product.");
+              Alert.alert("Delete Failed", "Could not delete the Karava paal product.");
             } finally {
               setLoading(false);
             }
@@ -371,7 +371,7 @@ const DailyMilkProductsManageScreen = () => {
             <Icon name="arrow-back" size={20} color="#111827" />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={styles.pageTitle}>Daily Milk Products</Text>
+            <Text style={styles.pageTitle}>Karava paal Products</Text>
             <Text style={styles.pageSubtitle}>
               Manage products used in the 30-day booking flow.
             </Text>
@@ -495,7 +495,7 @@ const DailyMilkProductsManageScreen = () => {
           <View style={styles.emptyState}>
             <Icon name="local-drink" size={42} color="#9ca3af" />
             <Text style={styles.emptyTitle}>No products found</Text>
-            <Text style={styles.emptySubTitle}>Create a product to show it in daily milk booking.</Text>
+            <Text style={styles.emptySubTitle}>Create a product to show it in Karava paal booking.</Text>
           </View>
         ) : (
           filteredProducts.map((product) => (

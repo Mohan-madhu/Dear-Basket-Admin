@@ -827,7 +827,7 @@ export default function HomeScreen() {
           ) : null}
         </View>
         {/* QA change (CHG-006): a horizontal ScrollView does not stretch its content to the
-            screen width, so flex:1 tabs were sized by label length and "Daily Milk" sat left of
+            screen width, so flex:1 tabs were sized by label length and "Karava paal" sat left of
             centre. With 4 or fewer menus, render a plain full-width row instead. */}
         <TabBarContainer
           {...(fixedTabs

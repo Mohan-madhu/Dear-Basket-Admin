@@ -7,6 +7,7 @@ import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import Icon from "react-native-vector-icons/FontAwesome";
 import { getDailyMilkCancellationReason, isDailyMilkCancelled } from "../../App_Utils/Utils/dailyMilkCancellation";
 import DailyMilkCanStatusBadge from "./DailyMilkCanStatusBadge";
+import { getBottleCounts, getBottleLabel } from "../../App_Utils/Utils/dailyMilkBottles";
 const toNumber = (value) => {
   const number = Number(value);
   return Number.isFinite(number) ? number : 0;
@@ -62,10 +63,19 @@ const MilkStatusTable_Admin = ({ data }) => {
 
   const remainingAmount = metrics?.totalAmount - metrics?.receivedAmount;
   const remainingLitres = metrics?.totalLitres - metrics?.receivedLitres;
+  const bottleMetrics = (Array.isArray(data) ? data : []).reduce((acc, item) => {
+    if (isDailyMilkCancelled(item?.cancelled)) return acc;
+    const counts = getBottleCounts(getRegularQuantity(item) + toNumber(item?.extra));
+    return { full: acc.full + counts.full, half: acc.half + counts.half };
+  }, { full: 0, half: 0 });
 
   return (
     <View className="flex-1 p-4 bg-gray-50 rounded-xl">
-      <Text className="text-lg font-semibold mb-2">Daily Milk Status :</Text>
+      <Text className="text-lg font-semibold mb-2">Karava paal Status :</Text>
+      <View className="bg-blue-50 border border-blue-200 p-3 rounded-xl mb-3">
+        <Text className="text-blue-800 font-bold">Required bottles (non-cancelled)</Text>
+        <Text className="text-blue-700 text-sm mt-1">1L: {bottleMetrics.full} • ½L: {bottleMetrics.half} • Total: {bottleMetrics.full + bottleMetrics.half}</Text>
+      </View>
 
       <View className="flex-row flex-wrap justify-between mb-4">
 
@@ -140,7 +150,8 @@ const MilkStatusTable_Admin = ({ data }) => {
           const regularQuantity = getRegularQuantity(item);
           const originalQuantity = toNumber(item?.quantity);
           const reduced = hasAdjustedQuantity(item) && regularQuantity < originalQuantity;
-          const regularAmount = getUnitPrice(item) * regularQuantity;
+            const regularAmount = getUnitPrice(item) * regularQuantity;
+          const bottleLabel = getBottleLabel(regularQuantity + toNumber(item?.extra));
 
           return (
           <Animated.View
@@ -167,10 +178,14 @@ const MilkStatusTable_Admin = ({ data }) => {
 
             <View className="flex-1 items-center justify-center">
               {item.cancelled ? (
-                <Text className="text-red-500">-</Text>
+                  <View className="items-center">
+                    <Text className="text-red-500 font-semibold">Cancelled</Text>
+                    <Text className="text-red-400 text-[10px]">Excluded from totals</Text>
+                  </View>
               ) : (
                 <>
-                  <Text className="text-center">{regularQuantity}</Text>
+                  <Text className="text-center">{regularQuantity} L</Text>
+                  <Text className="text-blue-600 text-xs">{bottleLabel}</Text>
                   {reduced && (
                     <Text className="text-amber-600 text-xs">
                       from {originalQuantity}

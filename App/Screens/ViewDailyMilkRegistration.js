@@ -13,7 +13,7 @@ export default function ViewDailyMilkRegistration() {
 
   const fetchData = async () => {
     try {
-      setLoading(true, "Getting Daily Milk Registered Users");
+      setLoading(true, "Getting Karava paal Registered Users");
       var res = await API.GET("DailyMilkRegistration");
       console.log(res);
       setData(res.Response)

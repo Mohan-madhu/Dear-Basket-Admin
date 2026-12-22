@@ -79,7 +79,7 @@ export default function UserDashboard({ navigation }) {
       const res = await API.GET_FRESH(`PregnancyApplication/check-is-user-booked/${encodeURIComponent(resolvedUserId)}`);
       const bookings = Array.isArray(res) ? res : Array.isArray(res?.Response) ? res.Response : [];
       if (bookings.length > 0) navigation.navigate("PregnancyApplications");
-      else Alert.alert("No Booking Found", "You need to have an active Daily Milk Booking to apply for pregnancy benefits.", [{ text: "OK" }]);
+      else Alert.alert("No Booking Found", "You need to have an active Karava paal Booking to apply for pregnancy benefits.", [{ text: "OK" }]);
     } catch (error) {
       console.error("Pregnancy application lookup failed:", error);
       Alert.alert("Unable to check booking", "We couldn't verify your booking. Check your internet connection and try again.", [
@@ -157,7 +157,7 @@ export default function UserDashboard({ navigation }) {
         )}
         <View>
           <Text className="text-lg text-purple-500 mb-1">Pregnancy Benefits Application</Text>
-          <Text className="text-gray-500">Apply for daily milk benefits during pregnancy</Text>
+          <Text className="text-gray-500">Apply for Karava paal benefits during pregnancy</Text>
         </View>
       </TouchableOpacity>
 

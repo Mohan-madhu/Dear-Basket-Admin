@@ -6,6 +6,7 @@ import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import Icon from "react-native-vector-icons/FontAwesome";
 import { getDailyMilkCancellationReason, isDailyMilkCancelled } from "../../App_Utils/Utils/dailyMilkCancellation";
 import DailyMilkCanStatusBadge from "./DailyMilkCanStatusBadge";
+import { getBottleCounts, getBottleLabel } from "../../App_Utils/Utils/dailyMilkBottles";
 const toNumber = (value) => {
   const number = Number(value);
   return Number.isFinite(number) ? number : 0;
@@ -82,6 +83,11 @@ const MilkStatusTable = ({ data, embedded = false }) => {
 
   const remainingAmount = metrics?.totalAmount - metrics?.receivedAmount;
   const remainingLitres = metrics?.totalLitres - metrics?.receivedLitres;
+  const bottleMetrics = (Array.isArray(data) ? data : []).reduce((acc, item) => {
+    if (isDailyMilkCancelled(item?.cancelled)) return acc;
+    const counts = getBottleCounts(getRegularQuantity(item) + toNumber(item?.extra));
+    return { full: acc.full + counts.full, half: acc.half + counts.half };
+  }, { full: 0, half: 0 });
 
   if (embedded) {
     return (
@@ -91,6 +97,10 @@ const MilkStatusTable = ({ data, embedded = false }) => {
           <Text className="text-[10px] font-bold text-gray-400 flex-1 text-center">MILK</Text>
           <Text className="text-[10px] font-bold text-gray-400 flex-1 text-center">AMOUNT</Text>
           <Text className="text-[10px] font-bold text-gray-400 flex-1 text-right">STATUS</Text>
+        </View>
+        <View className="flex-row justify-between bg-gray-800 border-x border-gray-700 px-2 py-2">
+          <Text className="text-[10px] font-bold text-blue-300">REQUIRED BOTTLES</Text>
+          <Text className="text-[10px] font-bold text-gray-200">1L: {bottleMetrics.full} • ½L: {bottleMetrics.half}</Text>
         </View>
 
         {(Array.isArray(data) ? data : []).map((item, index) => {
@@ -102,8 +112,9 @@ const MilkStatusTable = ({ data, embedded = false }) => {
           const originalQuantity = toNumber(item?.quantity);
           const reduced = hasAdjustedQuantity(item) && quantity < originalQuantity;
           const extra = Number(item?.extra || 0);
-          const amount = getUnitPrice(item) * quantity;
-          const extraAmount = calculateExtraAmount(item);
+            const amount = getUnitPrice(item) * quantity;
+            const extraAmount = calculateExtraAmount(item);
+            const bottleLabel = getBottleLabel(quantity + extra);
           const statusLabel = cancelled ? "Cancelled" : received ? "Done" : futureDelivery ? "-" : "Pending";
 
           return (
@@ -116,10 +127,11 @@ const MilkStatusTable = ({ data, embedded = false }) => {
               </Text>
               <View className="flex-1 items-center">
                 <Text className={`text-[11px] font-semibold ${cancelled ? "text-red-400" : "text-gray-200"}`}>
-                  {cancelled ? "-" : `${quantity} L`}
+                   {cancelled ? "Cancelled" : `${quantity} L`}
                 </Text>
                 {!cancelled && reduced ? <Text className="text-[10px] text-amber-400">Reduced from {originalQuantity} L</Text> : null}
                 {!cancelled && extra > 0 ? <Text className="text-[10px] text-green-400">+{extra} L</Text> : null}
+                {!cancelled ? <Text className="text-[10px] text-blue-300">{bottleLabel}</Text> : <Text className="text-[10px] text-red-300">Excluded from totals</Text>}
               </View>
               <View className="flex-1 items-center">
                 <Text className={`text-[11px] font-semibold ${cancelled ? "text-red-400" : "text-gray-200"}`}>
@@ -158,7 +170,7 @@ const MilkStatusTable = ({ data, embedded = false }) => {
 
   return (
     <View className="flex-1 p-4 bg-gray-50 rounded-xl">
-      <Text className="text-lg font-semibold mb-2">Daily Milk Status :</Text>
+      <Text className="text-lg font-semibold mb-2">Karava paal Status :</Text>
 
       <View className="flex-row flex-wrap justify-between mb-4">
 

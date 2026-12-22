@@ -94,8 +94,8 @@ export default function useDailyMilkManager({ refreshKey, setLoading }) {
     } catch (error) {
       console.error("DailyMilkManager refresh error:", error);
       Alert.alert(
-        "Daily Milk",
-        getUserFacingErrorMessage(error, "Failed to load Daily Milk details.")
+        "Karava paal",
+        getUserFacingErrorMessage(error, "Failed to load Karava paal details.")
       );
     } finally {
       if (mountedRef.current) {
@@ -141,15 +141,15 @@ export default function useDailyMilkManager({ refreshKey, setLoading }) {
       orderdata: deliveryType,
     };
 
-    setLoading(true, "Requesting Demo Daily Milk...");
+    setLoading(true, "Requesting Demo Karava paal...");
     try {
       await API.POST("ProductOrder/demo-daily-milk", payload);
-      Alert.alert("Done", "Demo Daily Milk request submitted.");
+      Alert.alert("Done", "Demo Karava paal request submitted.");
       await refreshAll({ silent: true });
     } catch (error) {
       Alert.alert(
         "Error",
-        getUserFacingErrorMessage(error, "Failed to request demo Daily Milk.")
+        getUserFacingErrorMessage(error, "Failed to request demo Karava paal.")
       );
     } finally {
       setLoading(false);

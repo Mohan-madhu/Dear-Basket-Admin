@@ -62,7 +62,7 @@ const getOrderType = (order) => {
     case 0:
       return "Fast Delivery";
     case 2:
-      return "Demo Daily Milk";
+      return "Demo Karava paal";
     case 3:
       return "Milk";
     case 4:

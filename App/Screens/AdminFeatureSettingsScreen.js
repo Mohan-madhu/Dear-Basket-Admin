@@ -32,7 +32,7 @@ const FEATURE_ROWS = [
     key: FEATURE_KEYS.DAILY_MILK,
     icon: "calendar-number-outline",
     title: FEATURE_LABELS[FEATURE_KEYS.DAILY_MILK],
-    subtitle: "Control Daily Milk booking and renewal entry from the user app.",
+    subtitle: "Control Karava paal booking and renewal entry from the user app.",
     color: "#2563eb",
   },
   {

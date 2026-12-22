@@ -616,7 +616,7 @@ const DailyMilkBookingScreen = ({
         var msg = res.message || res.Response;
         log("Daily Milk Order Response :", msg)
         if (msg === "Daily Milk Demo Order Created successfully.") {
-          Toaster.successtop("Daily Milk Demo Order Created Successfully. ");
+          Toaster.successtop("Karava paal Demo Order Created Successfully. ");
           log(" Daily Milk Demo Order Created Successfully ",);
           Alert.alert(
             "Demo Requested",
@@ -677,7 +677,7 @@ const DailyMilkBookingScreen = ({
         </Text>
         <ScrollView className="mt-4">
           <Text className="text-white">
-            • For a new subscription, book before <Text className="font-semibold">9:30 PM IST</Text> to request a start tomorrow. At or after the cutoff, the earliest start is the day after tomorrow.
+            • For a new subscription, book before <Text className="font-semibold">7:30 PM IST</Text> to request a start tomorrow. At or after the cutoff, the earliest start is the day after tomorrow.
           </Text>
           <Text className="text-white mt-2">
             • Delivery shifts: <Text className="font-semibold">Morning</Text> or <Text className="font-semibold">Evening</Text>.
@@ -827,7 +827,7 @@ const DailyMilkBookingScreen = ({
                         {bookingStatus}
                       </Text>
 
-                      <PrimaryButton title="Renew Your Daily Milk Subscription" onPress={() => { setAgreedBooking(true); handleProceedBooking(); setIsrenewal(true); }} />
+                      <PrimaryButton title="Renew Your Karava paal Subscription" onPress={() => { setAgreedBooking(true); handleProceedBooking(); setIsrenewal(true); }} />
                     </View>
                   )}
                 </View>
@@ -859,11 +859,11 @@ const DailyMilkBookingScreen = ({
                 </Text>
 
                 {demoDailyMilkEnabled ? (
-                  <PrimaryButton title="Ask for Demo Daily Milk" onPress={openDemo} />
+                  <PrimaryButton title="Ask for Demo Karava paal" onPress={openDemo} />
                 ) : null}
 
                 {dailyMilkEnabled ? (
-                  <GhostButton title="Book for Daily Milk" onPress={openBooking} />
+                  <GhostButton title="Book for Karava paal" onPress={openBooking} />
                 ) : null}
 
                 {/* Reveal booking UI only after agreeing  to terms */}
@@ -907,7 +907,7 @@ const DailyMilkBookingScreen = ({
 
         //         {orders.length === 0 && (
         //           <Text className="text-white text-center text-sm ">
-        //             No Demo Daily Milk Orders Found.
+        //             No Demo Karava paal Orders Found.
         //           </Text>
         //         )}
         //       </View>
@@ -933,7 +933,7 @@ const DailyMilkBookingScreen = ({
           {!showBookingUI && (
             <View>
               <Text className="text-white text-center text-2xl font-bold">
-                Daily Milk Service
+                Karava paal Service
               </Text>
               <Text className="text-gray-300 text-center text-sm mt-2 mb-5">
                 Choose the next step for your subscription.
@@ -942,7 +942,7 @@ const DailyMilkBookingScreen = ({
               {demoDailyMilkEnabled ? (
                 <ActionTile
                   icon="flask-outline"
-                  title="Ask for Demo Daily Milk"
+                  title="Ask for Demo Karava paal"
                   subtitle="Request a free 0.5L sample for morning or evening delivery."
                   badge="Free sample"
                   accentColor="#16a34a"
@@ -954,7 +954,7 @@ const DailyMilkBookingScreen = ({
               {dailyMilkEnabled ? (
                 <ActionTile
                   icon="calendar-number-outline"
-                  title="Book for Daily Milk"
+                  title="Book for Karava paal"
                   subtitle="Start a monthly milk plan with your preferred product and date."
                   badge="New booking"
                   accentColor="#2563eb"
@@ -965,7 +965,7 @@ const DailyMilkBookingScreen = ({
 
               <ActionTile
                 icon="card-outline"
-                title="Daily Milk Payment"
+                title="Karava paal Payment"
                 subtitle="Review pending balances and complete your payment."
                 badge="Payments"
                 accentColor="#ea580c"
@@ -975,7 +975,7 @@ const DailyMilkBookingScreen = ({
 
               <View style={{ flex: 1, zIndex: 0, elevation: 0 }}>
                 <Text className="text-white text-center text-lg my-2">
-                  Demo Daily Milk Order Details
+                  Demo Karava paal Order Details
                 </Text>
                 {orders.length > 0 && (
                   <OrderCard order={orders[0]} onOrderUpdate={fetchOrders} />
@@ -983,7 +983,7 @@ const DailyMilkBookingScreen = ({
 
                 {orders.length === 0 && (
                   <Text className="text-white text-center text-sm ">
-                    No Demo Daily Milk Orders Found.
+                    No Demo Karava paal Orders Found.
                   </Text>
                 )}
               </View>

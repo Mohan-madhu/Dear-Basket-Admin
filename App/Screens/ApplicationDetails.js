@@ -300,7 +300,7 @@ const isBenefitsActiveToday = (data) => {
         {/* Milk Benefits Status */}
         {application.status === 'approved' && (
           <View className="mt-4 bg-white rounded-xl p-4 shadow-sm">
-            <Text className="text-gray-700 font-semibold mb-2">Daily Milk Benefit</Text>
+            <Text className="text-gray-700 font-semibold mb-2">Karava paal Benefit</Text>
             <Text className="text-2xl font-bold text-emerald-600">
               {rawData.milkamountml || 250}ml
             </Text>
@@ -546,7 +546,7 @@ const isBenefitsActiveToday = (data) => {
             </View>
 
             <Text className="text-gray-500 text-xs text-center mt-2">
-              Approve to grant {rawData.milkamountml || 250}ml daily milk benefits
+              Approve to grant {rawData.milkamountml || 250}ml Karava paal benefits
             </Text>
           </View>
         )}
@@ -572,7 +572,7 @@ const isBenefitsActiveToday = (data) => {
             • Milk benefits ({rawData.milkamountml || 250}ml daily) are only for active pregnancy period
           </Text>
           <Text className="text-yellow-700 text-sm">
-            • Must maintain active daily milk booking
+            • Must maintain active Karava paal booking
           </Text>
           <Text className="text-yellow-700 text-sm">
             • Benefits will stop automatically after {application.endDate}

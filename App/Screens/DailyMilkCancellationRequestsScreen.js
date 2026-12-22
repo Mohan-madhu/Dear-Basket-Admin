@@ -70,7 +70,7 @@ export default function DailyMilkCancellationRequestsScreen() {
       setItems(Array.isArray(response?.Response) ? response.Response : []);
     } catch (error) {
       Alert.alert(
-        "Daily Milk",
+        "Karava paal",
         getUserFacingErrorMessage(error, "Could not load cancellation requests.")
       );
     } finally {
@@ -129,7 +129,7 @@ export default function DailyMilkCancellationRequestsScreen() {
   const confirmApprove = (item) => {
     Alert.alert(
       "Approve cancellation?",
-      "This cancels the Daily Milk registration and stops future deliveries from the next day. Today's delivery continues. Monthly booking amounts are not refunded. The ₹199 deposit must be refunded manually.",
+      "This cancels the Karava paal registration and stops future deliveries from the next day. Today's delivery continues. Monthly booking amounts are not refunded. The ₹199 deposit must be refunded manually.",
       [
         { text: "Not now", style: "cancel" },
         { text: "Approve & Cancel", style: "destructive", onPress: () => act(item, "approve") },
@@ -211,7 +211,7 @@ export default function DailyMilkCancellationRequestsScreen() {
                 <View className="flex-row justify-between items-start">
                   <View className="flex-1 pr-2">
                     <Text className="text-lg font-black text-slate-900">
-                      {item.name || "Daily Milk customer"}
+                      {item.name || "Karava paal customer"}
                     </Text>
                     <Text className="text-slate-500 text-xs mt-1">
                       Registration: {item.registrationid}

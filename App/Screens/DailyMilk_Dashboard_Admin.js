@@ -194,7 +194,7 @@ const getStatusMetaByType = (entryType) => {
   }
 
   return {
-    text: "Daily Milk",
+    text: "Karava paal",
     wrap: "bg-emerald-50 border-emerald-100",
     textColor: "text-emerald-700",
     icon: "local-drink",
@@ -498,7 +498,7 @@ const DashboardSummary = ({ data, entryFilter, rangeLabel, fromDate, toDate }) =
         <View className="flex-row items-center justify-between mb-3">
           <View className="flex-1 pr-2">
             <Text className="text-base font-bold text-gray-900">
-              Daily Milk Dashboard
+              Karava paal Dashboard
             </Text>
             <Text className="text-xs text-gray-500 mt-1">
               {rangeLabel}: {fromDate} to {toDate}
@@ -1351,7 +1351,7 @@ const DailyMilk_Dashboard_Admin = () => {
               </View>
               <View className="ml-3 flex-1">
                 <Text className="text-lg font-bold text-gray-900">
-                  Daily Milk Dashboard
+                  Karava paal Dashboard
                 </Text>
                 <Text className="text-xs text-gray-500 mt-1">
                   Admin overview by date, route, product and entry type

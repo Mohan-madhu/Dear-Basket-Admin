@@ -439,7 +439,7 @@ export default function DailyMilkStatus({ BookingData, FromAdmin }) {
     <ScrollView className="flex-1 px-4 pt-2 w-full">
       {/* ─── Header ─── */}
       <Text className="text-xl font-semibold mb-4 text-center text-white">
-        Daily Milk Order Status
+        Karava paal Order Status
       </Text>
 
       {/* ─── 1) Booking Details Cards ─── */}

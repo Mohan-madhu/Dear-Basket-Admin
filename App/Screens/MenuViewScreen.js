@@ -87,7 +87,7 @@ export default function MenuViewScreen({ MENU, dailyMilkRefreshKey }) {
     return (
       <View className="flex-1 items-center justify-center bg-white">
         <ActivityIndicator size="large" color="#2563EB" />
-        <Text className="mt-3 text-sm text-gray-500">Loading Daily Milk...</Text>
+        <Text className="mt-3 text-sm text-gray-500">Loading Karava paal...</Text>
       </View>
     );
   }
@@ -106,10 +106,10 @@ export default function MenuViewScreen({ MENU, dailyMilkRefreshKey }) {
       return (
         <View className="flex-1 items-center justify-center bg-slate-950 px-6">
           <Text className="text-center text-xl font-black text-white">
-            Daily Milk is currently unavailable
+            Karava paal is currently unavailable
           </Text>
           <Text className="mt-2 text-center text-sm leading-6 text-slate-300">
-            Daily Milk booking and renewal have been paused by the admin.
+            Karava paal booking and renewal have been paused by the admin.
           </Text>
         </View>
       );

@@ -42,7 +42,7 @@ const getOrderType = (order) => {
     case 0:
       return 'Fast Grocery Delivery';
     case 2:
-      return 'Demo Daily Milk';
+      return 'Demo Karava paal';
     case 3:
       return 'Milk';
     case 4:
@@ -118,7 +118,7 @@ const normalizeMilkOrderDataForCard = (order) => {
 
     return {
       id: `${order?.productorderid || 'milk'}-${idx}`,
-      productname: row?.productname || row?.milkname || 'Daily Milk',
+      productname: row?.productname || row?.milkname || 'Karava paal',
       variantname: row?.date ? `Date: ${new Date(row.date).toLocaleDateString('en-IN')}` : 'Milk Order',
       orderquantity: effectiveQty,
       price: unitPrice,

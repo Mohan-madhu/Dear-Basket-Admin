@@ -409,7 +409,7 @@ const DailyMilkBirthdayList = () => {
             {/* Header */}
             <View className="bg-white px-4 pt-2 pb-4">
                 <Text className="text-2xl font-bold text-gray-800 mb-1">
-                    Daily Milk User Birthday List
+                    Karava paal User Birthday List
                 </Text>
                 <Text className="text-xs text-gray-500">
                     {filteredUsers.length} customers found

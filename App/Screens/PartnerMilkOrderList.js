@@ -44,7 +44,7 @@ const PartnerMilkOrderList = () => {
   }
 
   const GetOrders = async () => {
-    setLoading(true, "Fetching Daily Milk Orders");
+    setLoading(true, "Fetching Karava paal Orders");
 
     try {
       const today = new Date();

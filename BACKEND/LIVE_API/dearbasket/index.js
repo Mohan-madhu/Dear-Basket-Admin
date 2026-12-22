@@ -22,6 +22,7 @@ router.use("/AdminSettings", require("./AdminSettings"));
 router.use("/SupportMail", require("./SupportMail"));
 router.use("/PartnerPayoutApplication", require("./PartnerPayoutApplication"));
 router.use("/DailyMilkComplaint", require("./DailyMilkComplaint"));
+router.use("/AdminDashboard", require("./AdminDashboard"));
 
 
 

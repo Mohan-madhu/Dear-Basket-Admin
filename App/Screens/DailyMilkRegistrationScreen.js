@@ -236,7 +236,7 @@ const BookingExpiryNotification = ({
 
             <Text className="text-base text-gray-700 mb-4 leading-6">
               {isExpired
-                ? 'Your daily milk booking has expired. Please renew to continue receiving milk deliveries.'
+                ? 'Your Karava paal booking has expired. Please renew to continue receiving milk deliveries.'
                 : `Your daily milk booking will expire in ${daysRemaining} day${daysRemaining === 1 ? '' : 's'}.`}
             </Text>
 
@@ -923,7 +923,7 @@ const DailyMilkRegistrationScreen = ({ refreshKey }) => {
               }}
             >
               <Text className="text-3xl text-center font-bold text-gray-800">
-                Daily Milk Registration
+                Karava paal Registration
               </Text>
             </Animated.View>
 

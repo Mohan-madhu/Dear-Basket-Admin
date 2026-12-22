@@ -700,7 +700,7 @@ const DailyMilk_AccountsManage = ({ navigation }) => {
       <View className="flex-row items-center justify-center bg-blue-50 py-4 border-b border-gray-200">
         <Icon name="local-drink" size={24} color="#3b82f6" />
         <Text className="text-lg font-bold text-gray-800 ml-2">
-          Daily Milk Payment Status
+          Karava paal Payment Status
         </Text>
         <Icon name="payments" size={24} color="#3b82f6" className="ml-2" />
       </View>

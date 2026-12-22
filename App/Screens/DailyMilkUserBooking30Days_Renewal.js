@@ -51,7 +51,7 @@ const normalizeDailyMilkProduct = (product, index) => {
     return {
         ...product,
         transid,
-        name: String(product.name || product.productname || `Daily Milk ${index + 1}`).trim(),
+        name: String(product.name || product.productname || `Karava paal ${index + 1}`).trim(),
         price: Number(product.price || 0) || 0,
         increment: Number(product.increment || 0.5) || 0.5,
         minimumquantity: getProductMinimumQuantity(product),
@@ -520,7 +520,7 @@ const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) =>
             nestedScrollEnabled
         >
             <Text className="text-white text-center text-2xl my-2">
-                Renew Daily Milk Subscription
+                Renew Karava paal Subscription
             </Text>
             {/* ──────────────── PRODUCT GRID ──────────────── */}
             <View className="mb-4">
@@ -612,7 +612,7 @@ const DailyMilkBooking = ({ UserBooked: UserBookedProp, onBookingCompleted }) =>
             {!currentProduct && productsLoading && (
                 <View className="bg-white rounded-2xl border border-gray-200 p-4 mb-4">
                     <Text className="text-gray-600 text-center">
-                        Loading Daily Milk products...
+                        Loading Karava paal products...
                     </Text>
                 </View>
             )}

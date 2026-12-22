@@ -321,7 +321,7 @@ export default function DailyMilkStatusScreen({ route, navigation }) {
     >
       {/* ─── Header ─── */}
       <Text className="text-xl font-semibold mb-4 text-center text-white">
-        Daily Milk Order Status - {BookingData[0]?.name}
+        Karava paal Order Status - {BookingData[0]?.name}
       </Text>
 
       {/* ─── Booking Details Cards ─── */}

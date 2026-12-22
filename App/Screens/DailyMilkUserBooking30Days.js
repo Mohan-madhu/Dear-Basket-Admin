@@ -49,7 +49,7 @@ const normalizeDailyMilkProduct = (product, index) => {
     return {
         ...product,
         transid,
-        name: String(product.name || product.productname || `Daily Milk ${index + 1}`).trim(),
+        name: String(product.name || product.productname || `Karava paal ${index + 1}`).trim(),
         price: Number(product.price || 0) || 0,
         increment: Number(product.increment || 0.5) || 0.5,
         minimumquantity: getProductMinimumQuantity(product),
@@ -387,7 +387,7 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
             }
         } catch (err) {
             console.error("Submission error:", err);
-            Alert.alert("Failed", err.message?.startsWith("Earliest Daily Milk start date") ? err.message : "Could not complete booking.");
+            Alert.alert("Failed", err.message?.startsWith("Earliest Karava paal start date") ? err.message : "Could not complete booking.");
             setisConfirmButtonVisible(true);
         } finally {
             isSubmittingRef.current = false;
@@ -493,7 +493,7 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
             {!currentProduct && productsLoading && (
                 <View className="bg-white rounded-2xl border border-gray-200 p-4 mb-4">
                     <Text className="text-gray-600 text-center">
-                        Loading Daily Milk products...
+                        Loading Karava paal products...
                     </Text>
                 </View>
             )}
@@ -503,7 +503,7 @@ const DailyMilkBooking = ({ DailyMilkRegistrationID, setupd, CheckAlreadyRegiste
                 <Text className="text-white text-base font-bold mb-2 tracking-tight">Booking Start Date (Earliest: {MIN_DAY}/{MIN_MONTH}/{MIN_YEAR})</Text>
                 {!isrenewal && (
                     <Text className="text-gray-300 mb-4">
-                        Book before 9:30 PM IST to request delivery from tomorrow. At or after 9:30 PM, the earliest start is the day after tomorrow. Delivery requires approval.
+                        Book before 7:30 PM IST to request delivery from tomorrow. At or after 7:30 PM, the earliest start is the day after tomorrow. Delivery requires approval.
                     </Text>
                 )}
 

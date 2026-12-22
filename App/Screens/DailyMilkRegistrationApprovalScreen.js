@@ -82,7 +82,7 @@ const DailyMilkRegistrationApprovalScreen = () => {
     confirmationGuardRef.current.add(registrationKey);
     Alert.alert(
        `${newStatus === 1 ? "Approve" : "Reject"} booking?`,
-       `Are you sure you want to ${newStatus === 1 ? "approve" : "reject"} this Daily Milk booking for ${item?.name || "this customer"}?`,
+       `Are you sure you want to ${newStatus === 1 ? "approve" : "reject"} this Karava paal booking for ${item?.name || "this customer"}?`,
       [
         {
           text: "Cancel",

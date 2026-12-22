@@ -45,6 +45,7 @@ const AddVariantCard = ({ productData, editProductData }) => {
   });
 
   // Scroll ref to control ScrollView when keyboard opens
+  const savingVariant = useRef(false);
   const scrollRef = useRef(null);
 
   const scrollToEnd = () => {
@@ -179,6 +180,9 @@ const AddVariantCard = ({ productData, editProductData }) => {
   };
 
   const InsertNewVariant = async (variantData) => {
+    if (savingVariant.current) return;
+    savingVariant.current = true;
+    let imageFailed = false;
     try {
       const USER = await Storage.getData('USER');
       toggleModal();
@@ -195,15 +199,12 @@ const AddVariantCard = ({ productData, editProductData }) => {
           const uploadRes = await API.UPLOAD('FileUpload', fileInfo, {
             path: 'ProductVariant',
           });
-          profilePath = uploadRes.virtualPath;
+          profilePath = uploadRes?.virtualPath;
+          if (!profilePath) imageFailed = true;
           setFileInfo(null);
         }
       } catch (uploadError) {
-        console.error('Image upload failed:', uploadError);
-        Alert.alert(
-          'Warning',
-          'Variant image upload failed, continuing without image'
-        );
+        imageFailed = true;
       } finally {
         setLoading(false);
       }
@@ -231,22 +232,27 @@ const AddVariantCard = ({ productData, editProductData }) => {
       const { message, variant } = await API.POST('ProductVariant', data);
 
       if (message === 'Product variant created successfully.') {
-        setLoading(true, 'Adding Image for the Variant ' + variantData.variantname);
-
-        const dataforimage = {
-          productid: productData.productid,
-          variantid: variant.variantid,
-          imageurl: profilePath,
-          imagetype: 'Main',
-          sortorder: 0,
-          isactive: 1,
-          rcu: USER,
-        };
-
-        const { message: imageMessage } = await API.POST('ProductImages', dataforimage);
-        console.log('Image added for variant:', imageMessage);
-
-        Alert.alert('Success', 'Variant added successfully');
+        // Stock already committed. An optional image failure must not prompt a new insert.
+        if (profilePath) {
+          try {
+            setLoading(true, 'Saving variant image');
+            await API.POST('ProductImages', {
+              productid: productData.productid,
+              variantid: variant.variantid,
+              imageurl: profilePath,
+              imagetype: 'Main',
+              sortorder: 0,
+              isactive: 1,
+              rcu: USER,
+            });
+          } catch {
+            imageFailed = true;
+          }
+        }
+        Alert.alert('Variant saved', imageFailed
+          ? 'Stock saved. The image could not be confirmed. Check the existing variant before adding an image.'
+          : 'Variant added successfully');
+        setFileInfo(null);
 
         // Reset form
         setFormData({
@@ -269,6 +275,7 @@ const AddVariantCard = ({ productData, editProductData }) => {
     } catch (err) {
       Alert.alert('Error', getUserFacingErrorMessage(err, 'Failed to add new variant'));
     } finally {
+      savingVariant.current = false;
       setLoading(false);
     }
   };
